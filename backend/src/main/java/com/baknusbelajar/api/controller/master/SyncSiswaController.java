@@ -370,7 +370,7 @@ public class SyncSiswaController {
 
     private ParsedRow parseRow(String line) {
         if (line == null || line.trim().isEmpty()) return null;
-        String[] parts = line.contains(";") ? line.split(";") : line.split(",");
+        String[] parts = line.contains(";") ? line.split(";", -1) : line.split(",", -1);
         if (parts.length < 2) return null;
 
         String nis = "";
@@ -394,6 +394,17 @@ public class SyncSiswaController {
                 kelasStr = parts[3].trim();
                 email = parts[4].trim();
                 password = parts[5].trim();
+            } else if (parts[0].trim().matches("^\\d{5,}$") && parts[2].trim().toUpperCase().matches("^(X|XI|XII)(\\s+.*)?$")) {
+                // Format: NIS,Nama,Kelas,Username,Password,Email
+                nis = parts[0].trim();
+                nama = parts[1].trim();
+                kelasStr = parts[2].trim();
+                String unameCol = parts[3].trim();
+                password = parts[4].trim();
+                email = parts[5].trim();
+                if (nis.isEmpty() && !unameCol.isEmpty()) {
+                    nis = unameCol;
+                }
             } else {
                 nis = parts[1].trim();
                 email = parts[2].trim();
