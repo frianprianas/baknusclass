@@ -86,8 +86,14 @@ public class ExamController {
             }
             org.springframework.core.io.Resource resource = new org.springframework.core.io.UrlResource(filePath.toUri());
             String contentType = java.nio.file.Files.probeContentType(filePath);
-            if (contentType == null) {
-                contentType = "application/octet-stream";
+            if (contentType == null || "application/octet-stream".equalsIgnoreCase(contentType)) {
+                String lower = fileName.toLowerCase();
+                if (lower.endsWith(".png")) contentType = "image/png";
+                else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) contentType = "image/jpeg";
+                else if (lower.endsWith(".webp")) contentType = "image/webp";
+                else if (lower.endsWith(".gif")) contentType = "image/gif";
+                else if (lower.endsWith(".svg")) contentType = "image/svg+xml";
+                else contentType = "image/jpeg";
             }
             return org.springframework.http.ResponseEntity.ok()
                     .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
