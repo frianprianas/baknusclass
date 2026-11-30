@@ -112,10 +112,18 @@ public class UjianMapelController {
             Authentication authentication) {
         CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
         try {
+            var siswa = ujianMapelService.getOrCreateSiswaForUser(userDetails.getId());
+            String studentKey = (siswa.getNisn() != null && !siswa.getNisn().isEmpty())
+                    ? siswa.getNisn()
+                    : userDetails.getUsername();
             if (deviceId != null && !deviceId.isEmpty()) {
-                examStatusService.checkAndLockDevice(id, userDetails.getUsername(), deviceId);
+                examStatusService.checkAndLockDevice(id, studentKey, deviceId);
             }
-            return ResponseEntity.ok(ujianMapelService.validateToken(id, ujianToken, userDetails.getId()));
+            boolean valid = ujianMapelService.validateToken(id, ujianToken, userDetails.getId());
+            if (valid) {
+                examStatusService.markAsActive(id, studentKey, siswa.getNamaLengkap(), null);
+            }
+            return ResponseEntity.ok(valid);
         } catch (RuntimeException e) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN).body(e.getMessage());
         }
@@ -140,9 +148,30 @@ public class UjianMapelController {
 
     @PostMapping("/{id}/keep-alive")
     @PreAuthorize("hasAnyRole('SISWA', 'ADMIN', 'TU', 'GURU')")
-    public ResponseEntity<Void> keepAlive(@PathVariable Long id, @RequestParam String nisn, @RequestParam String nama,
-            @RequestParam(required = false) Long ruangId) {
-        examStatusService.markAsActive(id, nisn, nama, ruangId);
+    public ResponseEntity<Void> keepAlive(@PathVariable Long id,
+            @RequestParam(required = false) String nisn,
+            @RequestParam(required = false) String nama,
+            @RequestParam(required = false) Long ruangId,
+            Authentication authentication) {
+        String resolvedNisn = nisn != null ? nisn : "";
+        String resolvedNama = nama != null ? nama : "";
+        if (authentication != null && authentication.getPrincipal() instanceof CustomUserDetails userDetails) {
+            try {
+                var siswa = ujianMapelService.getOrCreateSiswaForUser(userDetails.getId());
+                if (siswa.getNisn() != null && !siswa.getNisn().isEmpty()) {
+                    resolvedNisn = siswa.getNisn();
+                } else if (resolvedNisn.isEmpty()) {
+                    resolvedNisn = userDetails.getUsername();
+                }
+                if (siswa.getNamaLengkap() != null && !siswa.getNamaLengkap().isEmpty()) {
+                    resolvedNama = siswa.getNamaLengkap();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (!resolvedNisn.isEmpty()) {
+            examStatusService.markAsActive(id, resolvedNisn, resolvedNama, ruangId);
+        }
         return ResponseEntity.ok().build();
     }
 

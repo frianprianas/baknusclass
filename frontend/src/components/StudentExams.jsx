@@ -844,11 +844,13 @@ const StudentExams = () => {
             setRaguState(prev => ({ ...prev, ...existingRagu }));
             setWhiteboards(prev => ({ ...prev, ...existingWhiteboards }));
 
-            // Start keep-alive heartbeats
-            const keepAliveInterval = setInterval(() => {
-                axios.post(`/api/exam/ujian-mapel/${exam.id}/keep-alive?nisn=${user.username || user.userId || "admin"}&nama=${encodeURIComponent(user.name || user.namaLengkap || "Administrator")}`, {}, { headers })
+            // Send immediate keep-alive heartbeat and repeat every 30s
+            const sendKeepAlive = () => {
+                axios.post(`/api/exam/ujian-mapel/${exam.id}/keep-alive`, {}, { headers })
                     .catch(() => console.log('Keep-alive failed'));
-            }, 30000);
+            };
+            sendKeepAlive();
+            const keepAliveInterval = setInterval(sendKeepAlive, 30000);
 
             // Save interval to handle cleanup later if needed
             setCurrentExam(prev => ({ ...prev, keepAliveInterval }));

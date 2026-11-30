@@ -266,6 +266,14 @@ public class UjianMapelService {
         status.setWaktuSelesai(java.time.LocalDateTime.now());
         siswaUjianStatusRepository.save(status);
 
+        if (siswa.getNisn() != null && examStatusService != null) {
+            try {
+                examStatusService.removeStudent(ujianId, siswa.getNisn(), siswa.getNamaLengkap());
+            } catch (Exception e) {
+                log.warn("Redis removeStudent error on finish: {}", e.getMessage());
+            }
+        }
+
         // Auto-scoring PG:
         try {
             jawabanPGService.evaluateAndEnsureScoresForUjianAndSiswa(ujianId, siswa.getId());

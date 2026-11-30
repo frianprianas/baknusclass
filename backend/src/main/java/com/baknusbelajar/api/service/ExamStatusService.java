@@ -4,33 +4,36 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class ExamStatusService {
 
     private final StringRedisTemplate redisTemplate;
-    private static final String EXAM_PRESENCE_KEY = "exam:presence:"; // exam:presence:{ujianId}
-    private static final String EXAM_ROOM_PRESENCE_KEY = "exam:room:presence:"; // exam:room:presence:{ujianId}:{ruangId}
+    private static final String EXAM_PRESENCE_USER_PREFIX = "exam:presence:user:"; // exam:presence:user:{ujianId}:{nisn}
+    private static final String EXAM_ROOM_PRESENCE_USER_PREFIX = "exam:room:presence:user:"; // exam:room:presence:user:{ujianId}:{ruangId}:{nisn}
+    private static final long PRESENCE_TTL_SECONDS = 90;
 
     /**
-     * Mark a student as active in an exam.
-     * Expire in 2 minutes to handle cases where student closes browser without
-     * logout.
+     * Mark a student as active in an exam with a per-student TTL (90s)
+     * so closing the browser individually marks only that student offline.
      */
     public void markAsActive(Long ujianId, String nisn, String namaSiswa, Long ruangId) {
-        String key = EXAM_PRESENCE_KEY + ujianId;
-        String value = nisn + ":" + namaSiswa;
-        redisTemplate.opsForSet().add(key, value);
-        redisTemplate.expire(key, 5, TimeUnit.MINUTES);
+        if (nisn == null || nisn.isBlank()) {
+            return;
+        }
+        String key = EXAM_PRESENCE_USER_PREFIX + ujianId + ":" + nisn;
+        String value = nisn + ":" + (namaSiswa != null ? namaSiswa : "");
+        redisTemplate.opsForValue().set(key, value, PRESENCE_TTL_SECONDS, TimeUnit.SECONDS);
 
         if (ruangId != null) {
-            String roomKey = EXAM_ROOM_PRESENCE_KEY + ujianId + ":" + ruangId;
-            redisTemplate.opsForSet().add(roomKey, value);
-            redisTemplate.expire(roomKey, 5, TimeUnit.MINUTES);
+            String roomKey = EXAM_ROOM_PRESENCE_USER_PREFIX + ujianId + ":" + ruangId + ":" + nisn;
+            redisTemplate.opsForValue().set(roomKey, value, PRESENCE_TTL_SECONDS, TimeUnit.SECONDS);
         }
     }
 
@@ -52,23 +55,41 @@ public class ExamStatusService {
     public void resetPeserta(Long ujianId, String nisn) {
         String deviceKey = "exam:device:" + ujianId + ":" + nisn;
         redisTemplate.delete(deviceKey);
+        removeStudent(ujianId, nisn, "");
     }
 
     /**
      * Get list of active students for a specific exam.
      */
     public Set<String> getActiveStudents(Long ujianId, Long ruangId) {
-        if (ruangId != null) {
-            String roomKey = EXAM_ROOM_PRESENCE_KEY + ujianId + ":" + ruangId;
-            return redisTemplate.opsForSet().members(roomKey);
+        String pattern = (ruangId != null)
+                ? EXAM_ROOM_PRESENCE_USER_PREFIX + ujianId + ":" + ruangId + ":*"
+                : EXAM_PRESENCE_USER_PREFIX + ujianId + ":*";
+        Set<String> keys = redisTemplate.keys(pattern);
+        if (keys == null || keys.isEmpty()) {
+            return Collections.emptySet();
         }
-        String key = EXAM_PRESENCE_KEY + ujianId;
-        return redisTemplate.opsForSet().members(key);
+        List<String> values = redisTemplate.opsForValue().multiGet(keys);
+        if (values == null || values.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Set<String> active = new HashSet<>();
+        for (String v : values) {
+            if (v != null && !v.isEmpty()) {
+                active.add(v);
+            }
+        }
+        return active;
     }
 
     public void removeStudent(Long ujianId, String nisn, String namaSiswa) {
-        String key = EXAM_PRESENCE_KEY + ujianId;
-        String value = nisn + ":" + namaSiswa;
-        redisTemplate.opsForSet().remove(key, value);
+        if (nisn == null || nisn.isBlank()) {
+            return;
+        }
+        redisTemplate.delete(EXAM_PRESENCE_USER_PREFIX + ujianId + ":" + nisn);
+        Set<String> roomKeys = redisTemplate.keys(EXAM_ROOM_PRESENCE_USER_PREFIX + ujianId + ":*:" + nisn);
+        if (roomKeys != null && !roomKeys.isEmpty()) {
+            redisTemplate.delete(roomKeys);
+        }
     }
 }
