@@ -33,7 +33,7 @@ public class SecurityConfig {
     @Bean
     public org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer webSecurityCustomizer() {
         return (web) -> web.ignoring().requestMatchers("/api/auth/**", "/api/materi/view/**",
-                "/api/materi/view/collabora/**", "/api/debug/**", "/api/master/sync-siswa/hard-sync", "/api/exam/images/**");
+                "/api/materi/view/collabora/**", "/api/exam/images/**");
     }
 
     @Bean
@@ -61,8 +61,9 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**", "/api/materi/view/**", "/api/materi/view/collabora/**",
-                                "/ws-forum/**", "/api/debug/**", "/api/master/sync-siswa/hard-sync", "/api/exam/images/**")
+                                "/ws-forum/**", "/api/exam/images/**")
                         .permitAll()
+                        .requestMatchers("/api/debug/**", "/api/master/sync-siswa/hard-sync").hasRole("ADMIN")
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated());
 
