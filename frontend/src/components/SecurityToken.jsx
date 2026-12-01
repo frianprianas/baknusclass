@@ -48,6 +48,7 @@ const SecurityToken = () => {
 
     // Token copy state
     const [copiedTokenId, setCopiedTokenId] = useState(null);
+    const [deviceInfoModal, setDeviceInfoModal] = useState(null);
 
     const token = localStorage.getItem('token');
     const headers = { Authorization: `Bearer ${token}` };
@@ -873,17 +874,49 @@ const SecurityToken = () => {
                                                     )}
                                                 </td>
                                                 <td>
-                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: std.isOnline ? '#16a34a' : '#94a3b8' }}>
-                                                        <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: std.isOnline ? '#22c55e' : '#cbd5e1' }}></span>
-                                                        {std.isOnline ? 'Online' : 'Offline'}
-                                                    </span>
+                                                    {std.isOnline ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setDeviceInfoModal(std)}
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '6px',
+                                                                fontSize: '0.8rem',
+                                                                fontWeight: 700,
+                                                                color: '#15803d',
+                                                                background: '#dcfce7',
+                                                                border: '1px solid #86efac',
+                                                                padding: '4px 10px',
+                                                                borderRadius: '999px',
+                                                                cursor: 'pointer'
+                                                            }}
+                                                            title="Klik untuk melihat IP Address, OS, dan Browser siswa"
+                                                        >
+                                                            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e' }}></span>
+                                                            Online
+                                                        </button>
+                                                    ) : (
+                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: '#94a3b8' }}>
+                                                            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#cbd5e1' }}></span>
+                                                            Offline
+                                                        </span>
+                                                    )}
                                                 </td>
                                                 <td style={{ textAlign: 'center' }}>
                                                     <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
                                                         <button
                                                             onClick={() => handleResetPeserta(std.nisn, std.namaSiswa, std.ujianId)}
+                                                            disabled={isFinished}
                                                             className="btn-reset-session"
-                                                            title="Gunakan jika siswa terkendala perangkat atau browser tertutup"
+                                                            style={isFinished ? {
+                                                                opacity: 0.45,
+                                                                cursor: 'not-allowed',
+                                                                background: '#f1f5f9',
+                                                                color: '#94a3b8',
+                                                                borderColor: '#cbd5e1'
+                                                            } : undefined}
+                                                            title={isFinished ? 'Siswa sudah tuntas/selesai ujian' : 'Gunakan jika siswa terkendala perangkat atau browser tertutup'}
                                                         >
                                                             Reset Login
                                                         </button>
@@ -992,6 +1025,54 @@ const SecurityToken = () => {
                                 )}
                             </tbody>
                         </table>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL: INFO PERANGKAT SISWA (IP, OS, BROWSER) */}
+            {deviceInfoModal && (
+                <div className="modal-overlay" onClick={() => setDeviceInfoModal(null)}>
+                    <div className="modal-content" style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+                        <div className="modal-header">
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: '1.1rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <Activity size={18} color="#16a34a" /> Info Perangkat Siswa
+                                </h3>
+                                <p style={{ margin: '4px 0 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+                                    {deviceInfoModal.namaSiswa} ({deviceInfoModal.nisn || '-'}) • {deviceInfoModal.namaKelas || '-'}
+                                </p>
+                            </div>
+                            <button onClick={() => setDeviceInfoModal(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}>
+                                <X size={20} color="#64748b" />
+                            </button>
+                        </div>
+                        <div style={{ padding: '16px 0', display: 'grid', gap: '10px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                                <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Mata Pelajaran</span>
+                                <span style={{ fontSize: '0.85rem', color: '#0f172a', fontWeight: 700, textAlign: 'right' }}>{deviceInfoModal.namaMapel || '-'}</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                                <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>IP Address</span>
+                                <span style={{ fontSize: '0.9rem', color: '#0f172a', fontWeight: 800, fontFamily: 'monospace' }}>{deviceInfoModal.ipAddress || '-'}</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                                <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Sistem Operasi (OS)</span>
+                                <span style={{ fontSize: '0.85rem', color: '#0f172a', fontWeight: 700 }}>{deviceInfoModal.osName || 'Tidak Diketahui'}</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                                <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Browser</span>
+                                <span style={{ fontSize: '0.85rem', color: '#0f172a', fontWeight: 700 }}>{deviceInfoModal.browserName || 'Tidak Diketahui'}</span>
+                            </div>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                            <button
+                                type="button"
+                                onClick={() => setDeviceInfoModal(null)}
+                                style={{ padding: '8px 18px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                                Tutup
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

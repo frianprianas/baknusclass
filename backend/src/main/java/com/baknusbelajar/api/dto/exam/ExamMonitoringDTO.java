@@ -18,4 +18,7 @@ public class ExamMonitoringDTO {
     private LocalDateTime waktuSelesai;
     private Long sisaWaktuDetik;
     private String statusText; // "BELUM_MULAI", "SEDANG_MENGERJAKAN", "SELESAI"
+    private String ipAddress;
+    private String osName;
+    private String browserName;
 }

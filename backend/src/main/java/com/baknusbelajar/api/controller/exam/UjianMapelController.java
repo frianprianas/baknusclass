@@ -4,6 +4,7 @@ import com.baknusbelajar.api.dto.exam.ExamPesertaDTO;
 
 import com.baknusbelajar.api.dto.exam.UjianMapelDTO;
 import com.baknusbelajar.api.service.UjianMapelService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.baknusbelajar.api.security.CustomUserDetails;
@@ -109,7 +110,8 @@ public class UjianMapelController {
     @PreAuthorize("hasAnyRole('SISWA', 'ADMIN', 'TU', 'GURU')")
     public ResponseEntity<?> validateToken(@PathVariable Long id, @RequestParam String ujianToken,
             @RequestParam(required = false) String deviceId,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest request) {
         CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
         try {
             var siswa = ujianMapelService.getOrCreateSiswaForUser(userDetails.getId());
@@ -122,6 +124,7 @@ public class UjianMapelController {
             boolean valid = ujianMapelService.validateToken(id, ujianToken, userDetails.getId());
             if (valid) {
                 examStatusService.markAsActive(id, studentKey, siswa.getNamaLengkap(), null);
+                examStatusService.saveDeviceMetadata(id, studentKey, request);
             }
             return ResponseEntity.ok(valid);
         } catch (RuntimeException e) {
@@ -152,7 +155,8 @@ public class UjianMapelController {
             @RequestParam(required = false) String nisn,
             @RequestParam(required = false) String nama,
             @RequestParam(required = false) Long ruangId,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest request) {
         String resolvedNisn = nisn != null ? nisn : "";
         String resolvedNama = nama != null ? nama : "";
         if (authentication != null && authentication.getPrincipal() instanceof CustomUserDetails userDetails) {
@@ -171,6 +175,7 @@ public class UjianMapelController {
         }
         if (!resolvedNisn.isEmpty()) {
             examStatusService.markAsActive(id, resolvedNisn, resolvedNama, ruangId);
+            examStatusService.saveDeviceMetadata(id, resolvedNisn, request);
         }
         return ResponseEntity.ok().build();
     }

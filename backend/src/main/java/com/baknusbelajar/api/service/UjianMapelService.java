@@ -101,6 +101,12 @@ public class UjianMapelService {
             // Periksa online status
             boolean isOnline = onlineStudents != null && onlineStudents.stream().anyMatch(os -> os.startsWith(siswa.getNisn() + ":"));
             dto.setIsOnline(isOnline);
+            if (isOnline && siswa.getNisn() != null && examStatusService != null) {
+                var meta = examStatusService.getDeviceMetadata(ujianId, siswa.getNisn());
+                dto.setIpAddress(meta.getOrDefault("ipAddress", "-"));
+                dto.setOsName(meta.getOrDefault("osName", "Tidak Diketahui"));
+                dto.setBrowserName(meta.getOrDefault("browserName", "Tidak Diketahui"));
+            }
 
             // Periksa status pengerjaan & waktu
             var statusOpt = siswaUjianStatusRepository.findBySiswaIdAndUjianMapelId(siswa.getId(), ujianId);
