@@ -1575,6 +1575,11 @@ public class UjianMapelService {
             // Sheet 2: Daftar Soal & Kunci Referensi
             Sheet soalSheet = workbook.createSheet("Daftar Soal & Kunci");
             soalSheet.setDisplayGridlines(true);
+            CellStyle styleSoalWrap = workbook.createCellStyle();
+            styleSoalWrap.cloneStyleFrom(styleLeft);
+            styleSoalWrap.setWrapText(true);
+            styleSoalWrap.setVerticalAlignment(VerticalAlignment.TOP);
+
             Row sHeader = soalSheet.createRow(0);
             sHeader.setHeightInPoints(24);
             String[] sHeaders = {"No", "Kode Kolom", "Tipe Soal", "Pertanyaan", "Kunci Jawaban", "Bobot Maksimal"};
@@ -1588,30 +1593,32 @@ public class UjianMapelService {
             int nomorRef = 1;
             for (int qIdx = 0; qIdx < pgSoalList.size(); qIdx++) {
                 com.baknusbelajar.api.entity.SoalPG spg = pgSoalList.get(qIdx);
+                String qText = cleanHtmlForExcel(spg.getPertanyaan());
                 Row r = soalSheet.createRow(sRowIdx++);
-                r.setHeightInPoints(20);
+                r.setHeightInPoints(estimateWrappedRowHeight(qText, 85));
                 Cell r0c = r.createCell(0); r0c.setCellValue(nomorRef++); r0c.setCellStyle(styleCenter);
                 Cell r1c = r.createCell(1); r1c.setCellValue("PG " + (qIdx + 1)); r1c.setCellStyle(styleCenter);
                 Cell r2c = r.createCell(2); r2c.setCellValue(spg.getTipeSoal() != null ? spg.getTipeSoal() : "PG_BIASA"); r2c.setCellStyle(styleCenter);
-                Cell r3c = r.createCell(3); r3c.setCellValue(cleanHtmlForExcel(spg.getPertanyaan())); r3c.setCellStyle(styleLeft);
+                Cell r3c = r.createCell(3); r3c.setCellValue(qText); r3c.setCellStyle(styleSoalWrap);
                 Cell r4c = r.createCell(4); r4c.setCellValue(spg.getKunciJawaban() != null ? spg.getKunciJawaban() : "-"); r4c.setCellStyle(styleCenter);
                 Cell r5c = r.createCell(5); r5c.setCellValue(spg.getBobotNilai() != null ? spg.getBobotNilai() : 0); r5c.setCellStyle(styleCenter);
             }
             for (int qIdx = 0; qIdx < essaySoalList.size(); qIdx++) {
                 com.baknusbelajar.api.entity.SoalEssay se = essaySoalList.get(qIdx);
+                String qText = cleanHtmlForExcel(se.getPertanyaan());
+                String kText = cleanHtmlForExcel(se.getKunciJawaban());
                 Row r = soalSheet.createRow(sRowIdx++);
-                r.setHeightInPoints(20);
+                r.setHeightInPoints(estimateWrappedRowHeight(qText, 85));
                 Cell r0c = r.createCell(0); r0c.setCellValue(nomorRef++); r0c.setCellStyle(styleCenter);
                 Cell r1c = r.createCell(1); r1c.setCellValue("Essay " + (qIdx + 1)); r1c.setCellStyle(styleCenter);
                 Cell r2c = r.createCell(2); r2c.setCellValue("ESSAY"); r2c.setCellStyle(styleCenter);
-                Cell r3c = r.createCell(3); r3c.setCellValue(cleanHtmlForExcel(se.getPertanyaan())); r3c.setCellStyle(styleLeft);
-                Cell r4c = r.createCell(4); r4c.setCellValue(cleanHtmlForExcel(se.getKunciJawaban())); r4c.setCellStyle(styleLeft);
+                Cell r3c = r.createCell(3); r3c.setCellValue(qText); r3c.setCellStyle(styleSoalWrap);
+                Cell r4c = r.createCell(4); r4c.setCellValue(kText); r4c.setCellStyle(styleSoalWrap);
                 Cell r5c = r.createCell(5); r5c.setCellValue(se.getBobotNilai() != null ? se.getBobotNilai() : 0); r5c.setCellStyle(styleCenter);
             }
-            for (int i = 0; i < sHeaders.length; i++) {
-                soalSheet.autoSizeColumn(i);
-                int currentWidth = soalSheet.getColumnWidth(i);
-                soalSheet.setColumnWidth(i, Math.min(Math.max(currentWidth + 1000, 3000), 18000));
+            int[] colWidths = {1800, 3600, 4400, 24000, 7500, 4400};
+            for (int i = 0; i < colWidths.length; i++) {
+                soalSheet.setColumnWidth(i, colWidths[i]);
             }
 
             workbook.write(out);
@@ -1620,6 +1627,16 @@ public class UjianMapelService {
             log.error("Error generating Excel for UjianMapel id={}: ", ujianId, e);
             throw new RuntimeException("Gagal membuat file Excel: " + e.getMessage());
         }
+    }
+
+    private float estimateWrappedRowHeight(String text, int charsPerLine) {
+        if (text == null || text.isEmpty()) return 22f;
+        int totalLines = 0;
+        for (String line : text.split("\n", -1)) {
+            int len = Math.max(1, line.trim().length());
+            totalLines += (int) Math.ceil((double) len / Math.max(20, charsPerLine));
+        }
+        return Math.min(Math.max(22f, totalLines * 15f + 6f), 320f);
     }
 
     private String cleanHtmlForExcel(String raw) {
@@ -1633,6 +1650,7 @@ public class UjianMapelService {
                 .replace("&lt;", "<")
                 .replace("&gt;", ">")
                 .replaceAll("[ \\t]+", " ")
+                .replaceAll("\\n{3,}", "\n\n")
                 .trim();
         if (text.isEmpty()) return "-";
         if (text.length() > 32000) {
