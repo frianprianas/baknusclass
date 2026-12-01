@@ -20,6 +20,14 @@ const SecurityToken = () => {
     const [lastUpdated, setLastUpdated] = useState(new Date());
 
     // Filters
+    const getTodayLocalDateStr = () => {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    };
+    const [selectedDateFilter, setSelectedDateFilter] = useState('TODAY'); // 'TODAY', 'ALL', or 'YYYY-MM-DD'
     const [selectedMapelFilter, setSelectedMapelFilter] = useState('ALL');
     const [selectedKelasFilter, setSelectedKelasFilter] = useState('ALL');
     const [selectedStatusFilter, setSelectedStatusFilter] = useState('ALL'); // ALL, BELUM_MULAI, SEDANG_MENGERJAKAN, SELESAI
@@ -163,9 +171,19 @@ const SecurityToken = () => {
     const handleEventChange = (e) => {
         const id = e.target.value;
         setSelectedEventId(id);
+        setSelectedDateFilter('TODAY');
         setSelectedMapelFilter('ALL');
         setSelectedKelasFilter('ALL');
         fetchExamsAndMonitoring(id);
+    };
+
+    const handleDateFilterChange = (e) => {
+        const val = e.target.value;
+        setSelectedDateFilter(val);
+        if (selectedMapelFilter !== 'ALL') {
+            setSelectedMapelFilter('ALL');
+            refreshMonitoringData(selectedEventId, 'ALL');
+        }
     };
 
     const handleMapelFilterChange = (e) => {
@@ -285,20 +303,45 @@ const SecurityToken = () => {
     const activeEventObj = events.find(e => e.id == selectedEventId);
     const isProktor = activeEventObj?.proktorIds?.includes(userProfileId);
 
+    const availableDates = useMemo(() => {
+        const set = new Set();
+        exams.forEach(ex => {
+            if (ex.waktuMulai) {
+                set.add(String(ex.waktuMulai).slice(0, 10));
+            }
+        });
+        return Array.from(set).sort();
+    }, [exams]);
+
+    const effectiveDateStr = selectedDateFilter === 'TODAY'
+        ? getTodayLocalDateStr()
+        : (selectedDateFilter === 'ALL' ? null : selectedDateFilter);
+
+    const filteredExams = useMemo(() => {
+        if (!effectiveDateStr) return exams;
+        return exams.filter(ex => ex.waktuMulai && String(ex.waktuMulai).slice(0, 10) === effectiveDateStr);
+    }, [exams, effectiveDateStr]);
+
+    const dateFilteredMonitoringData = useMemo(() => {
+        if (!effectiveDateStr) return monitoringData;
+        const allowedExamIds = new Set(filteredExams.map(ex => ex.id));
+        return monitoringData.filter(item => allowedExamIds.has(item.ujianId));
+    }, [monitoringData, filteredExams, effectiveDateStr]);
+
     // List of unique classes extracted from monitoring data
     const availableClasses = useMemo(() => {
         const set = new Set();
-        monitoringData.forEach(item => {
+        dateFilteredMonitoringData.forEach(item => {
             if (item.namaKelas && item.namaKelas !== 'Tanpa Kelas') {
                 set.add(item.namaKelas);
             }
         });
         return Array.from(set).sort();
-    }, [monitoringData]);
+    }, [dateFilteredMonitoringData]);
 
     // Filtered Monitoring Data for Table
     const filteredMonitoringList = useMemo(() => {
-        return monitoringData.filter(item => {
+        return dateFilteredMonitoringData.filter(item => {
             // Filter Kelas
             if (selectedKelasFilter !== 'ALL' && item.namaKelas !== selectedKelasFilter) {
                 return false;
@@ -325,17 +368,17 @@ const SecurityToken = () => {
 
             return true;
         });
-    }, [monitoringData, selectedKelasFilter, selectedStatusFilter, searchQuery]);
+    }, [dateFilteredMonitoringData, selectedKelasFilter, selectedStatusFilter, searchQuery]);
 
     // KPI Counters
     const kpiStats = useMemo(() => {
-        let total = monitoringData.length;
+        let total = dateFilteredMonitoringData.length;
         let belumMulai = 0;
         let sedang = 0;
         let selesai = 0;
         let online = 0;
 
-        monitoringData.forEach(item => {
+        dateFilteredMonitoringData.forEach(item => {
             if (item.isOnline) online++;
             if (item.isFinished) {
                 selesai++;
@@ -347,7 +390,7 @@ const SecurityToken = () => {
         });
 
         return { total, belumMulai, sedang, selesai, online };
-    }, [monitoringData]);
+    }, [dateFilteredMonitoringData]);
 
     // Filtered teachers for Proktor modal
     const filteredTeachers = useMemo(() => {
@@ -369,10 +412,10 @@ const SecurityToken = () => {
         return names.length > 0 ? names.join(', ') : `${activeEventObj.proktorIds.length} Pengawas Terdaftar`;
     }, [activeEventObj, allTeachers]);
 
-    // Active token for selected mapel or first exam
+    // Active token for selected mapel or first exam in current date filter
     const currentActiveExam = selectedMapelFilter !== 'ALL'
         ? exams.find(e => e.id == selectedMapelFilter)
-        : exams[0];
+        : (filteredExams[0] || exams[0]);
 
     return (
         <div className="security-token animate-fade-in">
@@ -517,12 +560,26 @@ const SecurityToken = () => {
                         </select>
                     </div>
 
+                    {/* 1b. Filter Tanggal Ujian */}
+                    <div>
+                        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '4px', textTransform: 'uppercase' }}>Tanggal Ujian</label>
+                        <select className="styled-select" value={selectedDateFilter} onChange={handleDateFilterChange}>
+                            <option value="TODAY">Hari Ini ({new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })})</option>
+                            <option value="ALL">-- Semua Tanggal --</option>
+                            {availableDates.map(dt => (
+                                <option key={dt} value={dt}>
+                                    {new Date(`${dt}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
                     {/* 2. Filter Mata Pelajaran (Filter Utama) */}
                     <div>
                         <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '4px', textTransform: 'uppercase' }}>Mata Pelajaran (Filter Utama)</label>
                         <select className="styled-select" value={selectedMapelFilter} onChange={handleMapelFilterChange}>
                             <option value="ALL">-- Semua Mata Pelajaran --</option>
-                            {exams.map(ex => (
+                            {filteredExams.map(ex => (
                                 <option key={ex.id} value={ex.id}>
                                     {ex.namaMapel} ({ex.namaGuru})
                                 </option>
@@ -582,7 +639,7 @@ const SecurityToken = () => {
                     onClick={() => setActiveTab('token_list')}
                     className={`tab-btn ${activeTab === 'token_list' ? 'active' : ''}`}
                 >
-                    <Key size={18} /> Daftar Jadwal & Token Mapel ({exams.length})
+                    <Key size={18} /> Daftar Jadwal & Token Mapel ({filteredExams.length})
                 </button>
             </div>
 
@@ -597,7 +654,7 @@ const SecurityToken = () => {
                             </span>
                         </div>
                         <div style={{ fontSize: '0.85rem', color: '#475569' }}>
-                            Menampilkan <strong>{filteredMonitoringList.length}</strong> dari <strong>{monitoringData.length}</strong> peserta
+                            Menampilkan <strong>{filteredMonitoringList.length}</strong> dari <strong>{dateFilteredMonitoringData.length}</strong> peserta
                         </div>
                     </div>
 
@@ -781,14 +838,14 @@ const SecurityToken = () => {
                                 </tr>
                             </thead>
                             <tbody>
-                                {exams.length === 0 ? (
+                                {filteredExams.length === 0 ? (
                                     <tr>
                                         <td colSpan="6" style={{ padding: '30px', textAlign: 'center', color: '#94a3b8' }}>
-                                            Tidak ada ujian ditemukan pada event ini.
+                                            Tidak ada ujian ditemukan pada tanggal / event yang dipilih.
                                         </td>
                                     </tr>
                                 ) : (
-                                    exams.map(exam => {
+                                    filteredExams.map(exam => {
                                         const start = new Date(exam.waktuMulai).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
                                         const end = new Date(exam.waktuSelesai).toLocaleString('id-ID', { timeStyle: 'short' });
 
