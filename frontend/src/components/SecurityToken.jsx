@@ -20,6 +20,7 @@ const SecurityToken = () => {
     const [lastUpdated, setLastUpdated] = useState(new Date());
     const [monitoringFetchedAt, setMonitoringFetchedAt] = useState(Date.now());
     const [nowTick, setNowTick] = useState(Date.now());
+    const isRefreshingRef = useRef(false);
 
     // Filters
     const getTodayLocalDateStr = () => {
@@ -116,7 +117,7 @@ const SecurityToken = () => {
             }
 
             // Immediately fetch live monitoring table
-            await refreshMonitoringData(eventId, selectedMapelFilter, res.data);
+            await refreshMonitoringData(eventId, selectedMapelFilter, res.data, selectedDateFilter);
         } catch (err) {
             console.error('Fetch exams error:', err);
         } finally {
@@ -124,41 +125,77 @@ const SecurityToken = () => {
         }
     };
 
-    const refreshMonitoringData = async (eventId = selectedEventId, mapelFilter = selectedMapelFilter, currentExams = exams) => {
-        if (!eventId) return;
+    const refreshMonitoringData = async (
+        eventId = selectedEventId,
+        mapelFilter = selectedMapelFilter,
+        currentExams = exams,
+        dateFilter = selectedDateFilter
+    ) => {
+        if (!eventId || isRefreshingRef.current) return;
+        isRefreshingRef.current = true;
         setLoadingMonitoring(true);
         try {
             let combinedData = [];
+            let hadSuccess = false;
 
             if (mapelFilter !== 'ALL') {
                 // Fetch for specific ujian mapel
                 const res = await axios.get(`/api/exam/ujian-mapel/${mapelFilter}/monitoring`, { headers });
                 combinedData = res.data || [];
+                hadSuccess = true;
             } else {
-                // Try event-wide monitoring endpoint
-                const res = await axios.get(`/api/exam/ujian-mapel/event/${eventId}/monitoring`, { headers }).catch(() => null);
-                if (res && res.data) {
-                    combinedData = res.data;
+                const examsList = currentExams.length > 0 ? currentExams : (exams || []);
+                const targetDate = dateFilter === 'TODAY'
+                    ? getTodayLocalDateStr()
+                    : (dateFilter === 'ALL' ? null : dateFilter);
+
+                if (targetDate && examsList.length > 0) {
+                    // Fetch only exams on the selected date (faster & prevents heavy event-wide timeout)
+                    const dateExams = examsList.filter(ex => ex.waktuMulai && String(ex.waktuMulai).slice(0, 10) === targetDate);
+                    if (dateExams.length === 0) {
+                        hadSuccess = true;
+                        combinedData = [];
+                    } else {
+                        const results = await Promise.all(
+                            dateExams.map(ex =>
+                                axios.get(`/api/exam/ujian-mapel/${ex.id}/monitoring`, { headers })
+                                    .then(r => ({ ok: true, data: r.data || [] }))
+                                    .catch(() => ({ ok: false, data: [] }))
+                            )
+                        );
+                        hadSuccess = results.some(r => r.ok);
+                        combinedData = results.flatMap(r => r.data);
+                    }
                 } else {
-                    // Fallback: fetch for all exams in this event in parallel
-                    const examsList = currentExams.length > 0 ? currentExams : (exams || []);
-                    const promises = examsList.map(ex =>
-                        axios.get(`/api/exam/ujian-mapel/${ex.id}/monitoring`, { headers })
-                            .then(r => r.data || [])
-                            .catch(() => [])
-                    );
-                    const results = await Promise.all(promises);
-                    combinedData = results.flat();
+                    // Fetch all exams in event
+                    const res = await axios.get(`/api/exam/ujian-mapel/event/${eventId}/monitoring`, { headers }).catch(() => null);
+                    if (res && Array.isArray(res.data)) {
+                        combinedData = res.data;
+                        hadSuccess = true;
+                    } else if (examsList.length > 0) {
+                        const results = await Promise.all(
+                            examsList.map(ex =>
+                                axios.get(`/api/exam/ujian-mapel/${ex.id}/monitoring`, { headers })
+                                    .then(r => ({ ok: true, data: r.data || [] }))
+                                    .catch(() => ({ ok: false, data: [] }))
+                            )
+                        );
+                        hadSuccess = results.some(r => r.ok);
+                        combinedData = results.flatMap(r => r.data);
+                    }
                 }
             }
 
-            setMonitoringData(combinedData);
-            const nowMs = Date.now();
-            setMonitoringFetchedAt(nowMs);
-            setLastUpdated(new Date(nowMs));
+            if (hadSuccess) {
+                setMonitoringData(combinedData);
+                const nowMs = Date.now();
+                setMonitoringFetchedAt(nowMs);
+                setLastUpdated(new Date(nowMs));
+            }
         } catch (err) {
             console.error('Failed to load monitoring data:', err);
         } finally {
+            isRefreshingRef.current = false;
             setLoadingMonitoring(false);
         }
     };
@@ -184,10 +221,10 @@ const SecurityToken = () => {
     useEffect(() => {
         if (!autoRefresh || !selectedEventId) return;
         const interval = setInterval(() => {
-            refreshMonitoringData(selectedEventId, selectedMapelFilter);
+            refreshMonitoringData(selectedEventId, selectedMapelFilter, exams, selectedDateFilter);
         }, 15000);
         return () => clearInterval(interval);
-    }, [autoRefresh, selectedEventId, selectedMapelFilter, exams]);
+    }, [autoRefresh, selectedEventId, selectedMapelFilter, selectedDateFilter, exams]);
 
     const handleEventChange = (e) => {
         const id = e.target.value;
@@ -201,10 +238,11 @@ const SecurityToken = () => {
     const handleDateFilterChange = (e) => {
         const val = e.target.value;
         setSelectedDateFilter(val);
+        const nextMapel = 'ALL';
         if (selectedMapelFilter !== 'ALL') {
-            setSelectedMapelFilter('ALL');
-            refreshMonitoringData(selectedEventId, 'ALL');
+            setSelectedMapelFilter(nextMapel);
         }
+        refreshMonitoringData(selectedEventId, nextMapel, exams, val);
     };
 
     const handleMapelFilterChange = (e) => {
