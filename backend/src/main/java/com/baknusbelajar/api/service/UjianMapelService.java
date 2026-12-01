@@ -1119,8 +1119,27 @@ public class UjianMapelService {
             }
         }
 
-        // 2. Ambil seluruh data peserta (SUDAH, SEDANG, BELUM)
-        List<ExamPesertaDTO> pesertaList = getPesertaUjian(ujianId, null, null);
+        // 2. Ambil seluruh data peserta (SUDAH, SEDANG, BELUM), kecualikan akun GURU/ADMIN/TU yang sekadar uji coba soal
+        List<ExamPesertaDTO> rawPesertaList = getPesertaUjian(ujianId, null, null);
+        java.util.Set<Long> nonStudentIds = new java.util.HashSet<>();
+        List<Long> allSiswaIds = rawPesertaList.stream()
+                .map(ExamPesertaDTO::getSiswaId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (!allSiswaIds.isEmpty()) {
+            for (com.baknusbelajar.api.entity.Siswa sw : siswaRepository.findAllById(allSiswaIds)) {
+                if (sw.getUser() != null && sw.getUser().getRole() != null) {
+                    String r = sw.getUser().getRole().trim().toUpperCase();
+                    if ("ADMIN".equals(r) || "GURU".equals(r) || "TU".equals(r) || "CO_ADMIN".equals(r)) {
+                        nonStudentIds.add(sw.getId());
+                    }
+                }
+            }
+        }
+        List<ExamPesertaDTO> pesertaList = rawPesertaList.stream()
+                .filter(p -> p.getSiswaId() == null || !nonStudentIds.contains(p.getSiswaId()))
+                .collect(Collectors.toList());
 
         // Urutkan berdasarkan: Kelas ASC, Nama Siswa ASC
         pesertaList.sort((a, b) -> {
