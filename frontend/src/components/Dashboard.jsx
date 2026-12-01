@@ -14,7 +14,9 @@ import {
   BookOpen,
   ChevronRight,
   Play,
-  FileText
+  FileText,
+  Clock,
+  CheckCircle2
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -33,6 +35,7 @@ const Dashboard = () => {
   const [activeExamEvents, setActiveExamEvents] = useState([]);
   const [studentMateriCount, setStudentMateriCount] = useState(0);
   const [subjectSearchTerm, setSubjectSearchTerm] = useState('');
+  const [todayAttendance, setTodayAttendance] = useState(null);
 
   if (!token) {
     navigate('/login');
@@ -150,6 +153,20 @@ const Dashboard = () => {
       } catch (e) { console.error(e); }
     };
 
+    const fetchTodayAttendance = async () => {
+      if (!token) return;
+      try {
+        const res = await axios.get('/api/dashboard/today-attendance', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.data && res.data.available) {
+          setTodayAttendance(res.data);
+        }
+      } catch (e) {
+        // Fail-safe: jangan ganggu dashboard jika layanan presensi sedang tidak tersedia
+      }
+    };
+
     if (['TU', 'GURU', 'ADMIN'].includes(user.role)) {
       fetchSummary();
       fetchInternalTopics();
@@ -157,6 +174,7 @@ const Dashboard = () => {
     if (user.role === 'GURU') fetchMyExams();
     checkProctorStatus();
     if (user.role === 'SISWA') fetchStudentDashboardData();
+    fetchTodayAttendance();
   }, []);
 
   const getSubjectColor = (idx) => {
@@ -190,6 +208,91 @@ const Dashboard = () => {
     { label: 'Mata Pelajaran', value: summary?.totalMapel || 0, icon: BookMarked, color: '#10b981' },
     { label: 'Ujian Berlangsung', value: summary?.totalUjianAktif || 0, icon: ClipboardCheck, color: '#f59e0b' },
   ];
+
+  const renderTodayAttendanceBanner = () => {
+    if (!todayAttendance || !todayAttendance.available) return null;
+    const isAttended = Boolean(todayAttendance.attended);
+
+    return (
+      <div
+        style={{
+          marginBottom: '20px',
+          padding: '14px 20px',
+          borderRadius: '14px',
+          background: isAttended ? 'linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%)' : '#f8fafc',
+          border: isAttended ? '1px solid #86efac' : '1px solid #e2e8f0',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '12px'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div
+            style={{
+              width: '42px',
+              height: '42px',
+              borderRadius: '12px',
+              background: isAttended ? '#16a34a' : '#94a3b8',
+              color: '#ffffff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
+            }}
+          >
+            {isAttended ? <CheckCircle2 size={22} /> : <Clock size={22} />}
+          </div>
+          <div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: isAttended ? '#15803d' : '#64748b' }}>
+              Presensi Masuk Hari Ini (BaknusAttend)
+            </div>
+            {isAttended ? (
+              <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
+                Sudah Presensi &bull; {todayAttendance.tanggal_display} pukul {todayAttendance.jam_masuk} WIB
+              </div>
+            ) : (
+              <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#475569', marginTop: '2px' }}>
+                Belum tercatat presensi masuk hari ini.
+              </div>
+            )}
+          </div>
+        </div>
+        {isAttended && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span
+              style={{
+                padding: '6px 12px',
+                borderRadius: '999px',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                background: '#ffffff',
+                color: '#15803d',
+                border: '1px solid #bbf7d0'
+              }}
+            >
+              Media: {todayAttendance.sumber || 'BaknusAttend'}
+            </span>
+            {todayAttendance.status && (
+              <span
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '999px',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  background: '#dcfce7',
+                  color: '#166534'
+                }}
+              >
+                {todayAttendance.status}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div>
@@ -235,6 +338,8 @@ const Dashboard = () => {
               </button>
             </div>
           )}
+
+          {renderTodayAttendanceBanner()}
 
           {/* Student Stats Cards */}
           <div className="stats-grid">
@@ -391,6 +496,8 @@ const Dashboard = () => {
               </button>
             </div>
           )}
+
+          {renderTodayAttendanceBanner()}
 
           <div className="stats-grid">
             {dataCards.map((card, index) => (

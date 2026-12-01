@@ -45,6 +45,8 @@ services:
       - MAILCOW_URL=${MAILCOW_URL:-https://mail.smk.baktinusantara666.sch.id}
       - MAILCOW_API_KEY=${MAILCOW_API_KEY}
       - BAKNUS_DRIVE_API_KEY=${BAKNUS_DRIVE_API_KEY}
+      - BAKNUS_ATTEND_URL=${BAKNUS_ATTEND_URL:-https://baknusattend.smkbn666.sch.id/api}
+      - BAKNUS_ATTEND_API_KEY=${BAKNUS_ATTEND_API_KEY:-BAKNUS_ATTEND_SECRET}
     depends_on:
       oracle-db:
         condition: service_healthy

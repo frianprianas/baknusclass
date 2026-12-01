@@ -75,6 +75,10 @@ baknus-drive:
   url: https://baknusdrive.smkbn666.sch.id/api
   api-key: ${BAKNUS_DRIVE_API_KEY:REDACTED}
 
+baknus-attend:
+  url: ${BAKNUS_ATTEND_URL:https://baknusattend.smkbn666.sch.id/api}
+  api-key: ${BAKNUS_ATTEND_API_KEY:BAKNUS_ATTEND_SECRET}
+
 logging:
   level:
     org.springframework.security: INFO
