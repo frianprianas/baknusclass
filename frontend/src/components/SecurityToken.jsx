@@ -18,6 +18,8 @@ const SecurityToken = () => {
     const [loadingMonitoring, setLoadingMonitoring] = useState(false);
     const [autoRefresh, setAutoRefresh] = useState(true);
     const [lastUpdated, setLastUpdated] = useState(new Date());
+    const [monitoringFetchedAt, setMonitoringFetchedAt] = useState(Date.now());
+    const [nowTick, setNowTick] = useState(Date.now());
 
     // Filters
     const getTodayLocalDateStr = () => {
@@ -151,12 +153,31 @@ const SecurityToken = () => {
             }
 
             setMonitoringData(combinedData);
-            setLastUpdated(new Date());
+            const nowMs = Date.now();
+            setMonitoringFetchedAt(nowMs);
+            setLastUpdated(new Date(nowMs));
         } catch (err) {
             console.error('Failed to load monitoring data:', err);
         } finally {
             setLoadingMonitoring(false);
         }
+    };
+
+    // Real-time 1-second ticker for exam timers (schedule & student remaining/elapsed time)
+    useEffect(() => {
+        const ticker = setInterval(() => {
+            setNowTick(Date.now());
+        }, 1000);
+        return () => clearInterval(ticker);
+    }, []);
+
+    const formatDurationHMS = (totalSeconds) => {
+        const sec = Math.max(0, Math.floor(totalSeconds || 0));
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        if (h > 0) return `${h}j ${m}m ${s}s`;
+        return `${m}m ${s}s`;
     };
 
     // Auto Refresh Effect every 15 seconds
@@ -627,6 +648,61 @@ const SecurityToken = () => {
                 </div>
             </div>
 
+            {/* LIVE SCHEDULE / EXAM TIME BAR */}
+            {filteredExams.length > 0 && (
+                <div className="card" style={{ marginBottom: '16px', padding: '14px 20px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '0.9rem', color: '#0f172a' }}>
+                            <Clock size={16} color="#2563eb" /> Waktu Ujian Berlangsung (Real-Time)
+                        </div>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>
+                            Jam Server/Lokal: {new Date(nowTick).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} WIB
+                        </div>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '10px' }}>
+                        {filteredExams.map(ex => {
+                            const startMs = ex.waktuMulai ? new Date(ex.waktuMulai).getTime() : null;
+                            const endMs = ex.waktuSelesai ? new Date(ex.waktuSelesai).getTime() : null;
+                            let stateLabel = 'Jadwal Belum Diatur';
+                            let stateColor = '#64748b';
+                            let stateBg = '#f8fafc';
+                            let stateBorder = '#e2e8f0';
+
+                            if (startMs && endMs) {
+                                if (nowTick < startMs) {
+                                    const diff = Math.floor((startMs - nowTick) / 1000);
+                                    stateLabel = `Mulai dalam ${formatDurationHMS(diff)}`;
+                                    stateColor = '#d97706';
+                                    stateBg = '#fffbeb';
+                                    stateBorder = '#fde68a';
+                                } else if (nowTick >= startMs && nowTick <= endMs) {
+                                    const rem = Math.floor((endMs - nowTick) / 1000);
+                                    const elap = Math.floor((nowTick - startMs) / 1000);
+                                    stateLabel = `Berlangsung • Berjalan ${formatDurationHMS(elap)} • Sisa ${formatDurationHMS(rem)}`;
+                                    stateColor = '#15803d';
+                                    stateBg = '#f0fdf4';
+                                    stateBorder = '#bbf7d0';
+                                } else {
+                                    const sStr = new Date(startMs).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                                    const eStr = new Date(endMs).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                                    stateLabel = `Selesai (${sStr} - ${eStr} WIB)`;
+                                    stateColor = '#2563eb';
+                                    stateBg = '#eff6ff';
+                                    stateBorder = '#bfdbfe';
+                                }
+                            }
+
+                            return (
+                                <div key={ex.id} style={{ padding: '10px 14px', borderRadius: '10px', background: stateBg, border: `1px solid ${stateBorder}` }}>
+                                    <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#0f172a', marginBottom: '4px' }}>{ex.namaMapel}</div>
+                                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: stateColor }}>{stateLabel}</div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
             {/* TAB SWITCHER */}
             <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
                 <button
@@ -669,7 +745,7 @@ const SecurityToken = () => {
                                     <th>Mata Pelajaran</th>
                                     <th>Status Ujian</th>
                                     <th>Waktu Masuk & Selesai</th>
-                                    <th>Sisa Waktu</th>
+                                    <th>Waktu Ujian (Real-Time / Durasi)</th>
                                     <th>Sesi Perangkat</th>
                                     <th style={{ textAlign: 'center' }}>Aksi Pengawas</th>
                                 </tr>
@@ -714,12 +790,31 @@ const SecurityToken = () => {
                                         }
 
                                         let sisaWaktuStr = '-';
+                                        let durasiBerjalanStr = null;
+                                        let sisaColor = '#64748b';
+                                        const elapsedSinceFetch = Math.max(0, Math.floor((nowTick - monitoringFetchedAt) / 1000));
+
                                         if (isFinished) {
-                                            sisaWaktuStr = 'Tuntas';
-                                        } else if (isOngoing && std.sisaWaktuDetik !== null && std.sisaWaktuDetik !== undefined) {
-                                            const mins = Math.floor(std.sisaWaktuDetik / 60);
-                                            const secs = std.sisaWaktuDetik % 60;
-                                            sisaWaktuStr = `${mins}m ${secs}s`;
+                                            if (std.waktuMulai && std.waktuSelesai) {
+                                                const diffSec = Math.max(0, Math.floor((new Date(std.waktuSelesai).getTime() - new Date(std.waktuMulai).getTime()) / 1000));
+                                                sisaWaktuStr = `Durasi: ${formatDurationHMS(diffSec)}`;
+                                            } else {
+                                                sisaWaktuStr = 'Tuntas';
+                                            }
+                                            sisaColor = '#2563eb';
+                                        } else if (isOngoing) {
+                                            if (std.sisaWaktuDetik !== null && std.sisaWaktuDetik !== undefined) {
+                                                const liveRemaining = Math.max(0, std.sisaWaktuDetik - elapsedSinceFetch);
+                                                sisaWaktuStr = liveRemaining === 0 ? 'Waktu Habis (0m 0s)' : `Sisa: ${formatDurationHMS(liveRemaining)}`;
+                                                sisaColor = liveRemaining <= 300 ? '#dc2626' : '#16a34a';
+                                            } else {
+                                                sisaWaktuStr = 'Berlangsung';
+                                                sisaColor = '#16a34a';
+                                            }
+                                            if (std.waktuMulai) {
+                                                const liveElapsed = Math.max(0, Math.floor((nowTick - new Date(std.waktuMulai).getTime()) / 1000));
+                                                durasiBerjalanStr = `Berjalan: ${formatDurationHMS(liveElapsed)}`;
+                                            }
                                         }
 
                                         return (
@@ -746,8 +841,18 @@ const SecurityToken = () => {
                                                 <td style={{ fontSize: '0.85rem', color: '#475569' }}>
                                                     {timeString}
                                                 </td>
-                                                <td style={{ fontSize: '0.85rem', fontWeight: 700, color: isFinished ? '#2563eb' : isOngoing ? '#16a34a' : '#64748b' }}>
-                                                    {sisaWaktuStr}
+                                                <td style={{ fontSize: '0.85rem', fontWeight: 700, color: sisaColor }}>
+                                                    <div>{sisaWaktuStr}</div>
+                                                    {durasiBerjalanStr && (
+                                                        <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', marginTop: '2px' }}>
+                                                            {durasiBerjalanStr}
+                                                        </div>
+                                                    )}
+                                                    {isFinished && std.waktuMulai && std.waktuSelesai && (
+                                                        <div style={{ fontSize: '0.72rem', fontWeight: 600, color: '#16a34a', marginTop: '2px' }}>
+                                                            Tuntas
+                                                        </div>
+                                                    )}
                                                 </td>
                                                 <td>
                                                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: std.isOnline ? '#16a34a' : '#94a3b8' }}>
