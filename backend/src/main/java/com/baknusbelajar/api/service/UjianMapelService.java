@@ -1621,6 +1621,244 @@ public class UjianMapelService {
                 soalSheet.setColumnWidth(i, colWidths[i]);
             }
 
+            // Sheet 3: Analisa Per Butir Soal
+            Sheet itemAnalysisSheet = workbook.createSheet("Analisa Per Butir Soal");
+            itemAnalysisSheet.setDisplayGridlines(true);
+            Row iaHeader = itemAnalysisSheet.createRow(0);
+            iaHeader.setHeightInPoints(24);
+            String[] iaHeaders = {
+                "No", "Kode Soal", "Tipe Soal", "Kunci / Max Bobot",
+                "Peserta Selesai", "Menjawab", "Benar / Penuh", "Sebagian",
+                "Salah / Skor 0", "Tidak Dijawab", "Daya Serap (%)", "Tingkat Kesukaran", "Distribusi Jawaban"
+            };
+            for (int i = 0; i < iaHeaders.length; i++) {
+                Cell cell = iaHeader.createCell(i);
+                cell.setCellValue(iaHeaders[i]);
+                cell.setCellStyle(styleHeader);
+            }
+
+            List<ExamPesertaDTO> finishedList = pesertaList.stream()
+                    .filter(p -> "SUDAH".equalsIgnoreCase(p.getStatus()))
+                    .collect(Collectors.toList());
+            int totalSelesaiCount = finishedList.size();
+
+            int iaRowIdx = 1;
+            int iaNo = 1;
+            for (int qIdx = 0; qIdx < pgSoalList.size(); qIdx++) {
+                com.baknusbelajar.api.entity.SoalPG spg = pgSoalList.get(qIdx);
+                double maxBobot = (spg.getBobotNilai() != null && spg.getBobotNilai() > 0) ? spg.getBobotNilai() : 2.0;
+                int answered = 0, fullCorrect = 0, partial = 0, wrongZero = 0, unanswered = 0;
+                double sumScore = 0.0;
+                Map<String, Integer> distMap = new java.util.TreeMap<>();
+
+                for (ExamPesertaDTO p : finishedList) {
+                    Map<Long, com.baknusbelajar.api.entity.JawabanPG> sPgMap = p.getSiswaId() != null ? pgAnsMap.get(p.getSiswaId()) : null;
+                    com.baknusbelajar.api.entity.JawabanPG ans = sPgMap != null ? sPgMap.get(spg.getId()) : null;
+                    if (ans == null || ans.getJawaban() == null || ans.getJawaban().trim().isEmpty()) {
+                        unanswered++;
+                    } else {
+                        answered++;
+                        String ansKey = ans.getJawaban().trim().toUpperCase();
+                        distMap.merge(ansKey, 1, Integer::sum);
+                        double sk = ans.getSkor() != null ? ans.getSkor() : 0.0;
+                        sumScore += sk;
+                        if (Boolean.TRUE.equals(ans.getIsCorrect()) || sk >= maxBobot - 0.001) {
+                            fullCorrect++;
+                        } else if (sk > 0.0) {
+                            partial++;
+                        } else {
+                            wrongZero++;
+                        }
+                    }
+                }
+
+                double dayaSerap = (totalSelesaiCount > 0 && maxBobot > 0) ? (sumScore / (totalSelesaiCount * maxBobot)) * 100.0 : 0.0;
+                String diffLabel = totalSelesaiCount == 0 ? "-" : (dayaSerap >= 70.0 ? "Mudah" : (dayaSerap >= 30.0 ? "Sedang" : "Sukar"));
+                String distStr = distMap.isEmpty() ? "-" : distMap.entrySet().stream()
+                        .map(e -> e.getKey() + ": " + e.getValue())
+                        .collect(Collectors.joining(" | "));
+
+                Row r = itemAnalysisSheet.createRow(iaRowIdx++);
+                r.setHeightInPoints(20);
+                r.createCell(0).setCellValue(iaNo++); r.getCell(0).setCellStyle(styleCenter);
+                r.createCell(1).setCellValue("PG " + (qIdx + 1)); r.getCell(1).setCellStyle(styleCenter);
+                r.createCell(2).setCellValue(spg.getTipeSoal() != null ? spg.getTipeSoal() : "PG_BIASA"); r.getCell(2).setCellStyle(styleCenter);
+                r.createCell(3).setCellValue((spg.getKunciJawaban() != null ? spg.getKunciJawaban() : "-") + " (Max: " + maxBobot + ")"); r.getCell(3).setCellStyle(styleCenter);
+                r.createCell(4).setCellValue(totalSelesaiCount); r.getCell(4).setCellStyle(styleCenter);
+                r.createCell(5).setCellValue(answered); r.getCell(5).setCellStyle(styleCenter);
+                r.createCell(6).setCellValue(fullCorrect); r.getCell(6).setCellStyle(styleSudah);
+                r.createCell(7).setCellValue(partial); r.getCell(7).setCellStyle(styleSedang);
+                r.createCell(8).setCellValue(wrongZero); r.getCell(8).setCellStyle(styleBelum);
+                r.createCell(9).setCellValue(unanswered); r.getCell(9).setCellStyle(styleCenter);
+                r.createCell(10).setCellValue(Math.round(dayaSerap * 10.0) / 10.0); r.getCell(10).setCellStyle(styleScore);
+                Cell cDiff = r.createCell(11);
+                cDiff.setCellValue(diffLabel);
+                cDiff.setCellStyle("Mudah".equals(diffLabel) ? styleSudah : ("Sedang".equals(diffLabel) ? styleSedang : ("Sukar".equals(diffLabel) ? styleBelum : styleCenter)));
+                r.createCell(12).setCellValue(distStr); r.getCell(12).setCellStyle(styleLeft);
+            }
+
+            for (int qIdx = 0; qIdx < essaySoalList.size(); qIdx++) {
+                com.baknusbelajar.api.entity.SoalEssay se = essaySoalList.get(qIdx);
+                double maxBobot = (se.getBobotNilai() != null && se.getBobotNilai() > 0) ? se.getBobotNilai() : 10.0;
+                int answered = 0, fullCorrect = 0, partial = 0, wrongZero = 0, unanswered = 0;
+                double sumScore = 0.0;
+
+                for (ExamPesertaDTO p : finishedList) {
+                    Map<Long, com.baknusbelajar.api.entity.JawabanSiswa> sEssayMap = p.getSiswaId() != null ? essayAnsMap.get(p.getSiswaId()) : null;
+                    com.baknusbelajar.api.entity.JawabanSiswa ans = sEssayMap != null ? sEssayMap.get(se.getId()) : null;
+                    if (ans == null || ans.getTeksJawaban() == null || ans.getTeksJawaban().trim().isEmpty()) {
+                        unanswered++;
+                    } else {
+                        answered++;
+                        double sk = ans.getSkorFinalGuru() != null ? ans.getSkorFinalGuru() : (ans.getSkorAi() != null ? ans.getSkorAi() : 0.0);
+                        sumScore += sk;
+                        if (sk >= maxBobot * 0.75) {
+                            fullCorrect++;
+                        } else if (sk > 0.0) {
+                            partial++;
+                        } else {
+                            wrongZero++;
+                        }
+                    }
+                }
+
+                double dayaSerap = (totalSelesaiCount > 0 && maxBobot > 0) ? (sumScore / (totalSelesaiCount * maxBobot)) * 100.0 : 0.0;
+                String diffLabel = totalSelesaiCount == 0 ? "-" : (dayaSerap >= 70.0 ? "Mudah" : (dayaSerap >= 30.0 ? "Sedang" : "Sukar"));
+
+                Row r = itemAnalysisSheet.createRow(iaRowIdx++);
+                r.setHeightInPoints(20);
+                r.createCell(0).setCellValue(iaNo++); r.getCell(0).setCellStyle(styleCenter);
+                r.createCell(1).setCellValue("Essay " + (qIdx + 1)); r.getCell(1).setCellStyle(styleCenter);
+                r.createCell(2).setCellValue("ESSAY"); r.getCell(2).setCellStyle(styleCenter);
+                r.createCell(3).setCellValue("Max: " + maxBobot); r.getCell(3).setCellStyle(styleCenter);
+                r.createCell(4).setCellValue(totalSelesaiCount); r.getCell(4).setCellStyle(styleCenter);
+                r.createCell(5).setCellValue(answered); r.getCell(5).setCellStyle(styleCenter);
+                r.createCell(6).setCellValue(fullCorrect); r.getCell(6).setCellStyle(styleSudah);
+                r.createCell(7).setCellValue(partial); r.getCell(7).setCellStyle(styleSedang);
+                r.createCell(8).setCellValue(wrongZero); r.getCell(8).setCellStyle(styleBelum);
+                r.createCell(9).setCellValue(unanswered); r.getCell(9).setCellStyle(styleCenter);
+                r.createCell(10).setCellValue(Math.round(dayaSerap * 10.0) / 10.0); r.getCell(10).setCellStyle(styleScore);
+                Cell cDiff = r.createCell(11);
+                cDiff.setCellValue(diffLabel);
+                cDiff.setCellStyle("Mudah".equals(diffLabel) ? styleSudah : ("Sedang".equals(diffLabel) ? styleSedang : ("Sukar".equals(diffLabel) ? styleBelum : styleCenter)));
+                r.createCell(12).setCellValue("-"); r.getCell(12).setCellStyle(styleCenter);
+            }
+            for (int i = 0; i < iaHeaders.length; i++) {
+                itemAnalysisSheet.autoSizeColumn(i);
+                int cw = itemAnalysisSheet.getColumnWidth(i);
+                itemAnalysisSheet.setColumnWidth(i, Math.min(Math.max(cw + 900, 2800), 14000));
+            }
+
+            // Sheet 4: Analisa Per Kelas
+            Sheet classAnalysisSheet = workbook.createSheet("Analisa Per Kelas");
+            classAnalysisSheet.setDisplayGridlines(true);
+            Row caHeader = classAnalysisSheet.createRow(0);
+            caHeader.setHeightInPoints(24);
+            String[] caHeaders = {
+                "No", "Kelas", "Total Siswa", "Sudah Selesai", "Sedang", "Belum",
+                "Kehadiran (%)", "Nilai Tertinggi", "Nilai Terendah", "Rata-Rata Nilai",
+                "Tuntas (>= 75)", "Belum Tuntas (< 75)", "Ketuntasan Klasikal (%)"
+            };
+            for (int i = 0; i < caHeaders.length; i++) {
+                Cell cell = caHeader.createCell(i);
+                cell.setCellValue(caHeaders[i]);
+                cell.setCellStyle(styleHeader);
+            }
+
+            Map<String, List<ExamPesertaDTO>> byClass = new java.util.TreeMap<>();
+            for (ExamPesertaDTO p : pesertaList) {
+                String kls = (p.getNamaKelas() != null && !p.getNamaKelas().trim().isEmpty()) ? p.getNamaKelas().trim() : "Tanpa Kelas";
+                byClass.computeIfAbsent(kls, k -> new java.util.ArrayList<>()).add(p);
+            }
+
+            int caRowIdx = 1;
+            int caNo = 1;
+            int grandTotal = 0, grandSudah = 0, grandSedang = 0, grandBelum = 0, grandTuntas = 0, grandBelumTuntas = 0;
+            double grandSumScore = 0.0;
+            int grandScoredCount = 0;
+            Double grandMax = null, grandMin = null;
+
+            for (Map.Entry<String, List<ExamPesertaDTO>> entry : byClass.entrySet()) {
+                List<ExamPesertaDTO> clsList = entry.getValue();
+                int tot = clsList.size();
+                int sud = 0, sed = 0, bel = 0, tuntas = 0, belumTuntas = 0;
+                double sumSc = 0.0;
+                int scCount = 0;
+                Double maxSc = null, minSc = null;
+
+                for (ExamPesertaDTO p : clsList) {
+                    String st = p.getStatus() != null ? p.getStatus().toUpperCase() : "BELUM";
+                    if ("SUDAH".equals(st)) {
+                        sud++;
+                        if (p.getNilai() != null) {
+                            double val = p.getNilai();
+                            sumSc += val;
+                            scCount++;
+                            if (maxSc == null || val > maxSc) maxSc = val;
+                            if (minSc == null || val < minSc) minSc = val;
+                            if (val >= 75.0) tuntas++; else belumTuntas++;
+
+                            if (grandMax == null || val > grandMax) grandMax = val;
+                            if (grandMin == null || val < grandMin) grandMin = val;
+                        }
+                    } else if ("SEDANG".equals(st)) {
+                        sed++;
+                    } else {
+                        bel++;
+                    }
+                }
+
+                grandTotal += tot; grandSudah += sud; grandSedang += sed; grandBelum += bel;
+                grandTuntas += tuntas; grandBelumTuntas += belumTuntas;
+                grandSumScore += sumSc; grandScoredCount += scCount;
+
+                double hadirPct = tot > 0 ? (sud * 100.0 / tot) : 0.0;
+                double avgSc = scCount > 0 ? (sumSc / scCount) : 0.0;
+                double ketuntasanPct = scCount > 0 ? (tuntas * 100.0 / scCount) : 0.0;
+
+                Row r = classAnalysisSheet.createRow(caRowIdx++);
+                r.setHeightInPoints(20);
+                r.createCell(0).setCellValue(caNo++); r.getCell(0).setCellStyle(styleCenter);
+                r.createCell(1).setCellValue(entry.getKey()); r.getCell(1).setCellStyle(styleLeft);
+                r.createCell(2).setCellValue(tot); r.getCell(2).setCellStyle(styleCenter);
+                r.createCell(3).setCellValue(sud); r.getCell(3).setCellStyle(styleSudah);
+                r.createCell(4).setCellValue(sed); r.getCell(4).setCellStyle(styleSedang);
+                r.createCell(5).setCellValue(bel); r.getCell(5).setCellStyle(styleBelum);
+                r.createCell(6).setCellValue(Math.round(hadirPct * 10.0) / 10.0); r.getCell(6).setCellStyle(styleCenter);
+                r.createCell(7).setCellValue(maxSc != null ? maxSc : 0.0); r.getCell(7).setCellStyle(styleScore);
+                r.createCell(8).setCellValue(minSc != null ? minSc : 0.0); r.getCell(8).setCellStyle(styleScore);
+                r.createCell(9).setCellValue(Math.round(avgSc * 10.0) / 10.0); r.getCell(9).setCellStyle(styleScore);
+                r.createCell(10).setCellValue(tuntas); r.getCell(10).setCellStyle(styleSudah);
+                r.createCell(11).setCellValue(belumTuntas); r.getCell(11).setCellStyle(styleBelum);
+                r.createCell(12).setCellValue(Math.round(ketuntasanPct * 10.0) / 10.0); r.getCell(12).setCellStyle(styleScore);
+            }
+
+            // Summary Row
+            Row totalRow = classAnalysisSheet.createRow(caRowIdx);
+            totalRow.setHeightInPoints(22);
+            double gHadir = grandTotal > 0 ? (grandSudah * 100.0 / grandTotal) : 0.0;
+            double gAvg = grandScoredCount > 0 ? (grandSumScore / grandScoredCount) : 0.0;
+            double gKetuntasan = grandScoredCount > 0 ? (grandTuntas * 100.0 / grandScoredCount) : 0.0;
+            totalRow.createCell(0).setCellValue("-"); totalRow.getCell(0).setCellStyle(styleSubHeader);
+            totalRow.createCell(1).setCellValue("TOTAL / KESELURUHAN"); totalRow.getCell(1).setCellStyle(styleSubHeader);
+            totalRow.createCell(2).setCellValue(grandTotal); totalRow.getCell(2).setCellStyle(styleSubHeader);
+            totalRow.createCell(3).setCellValue(grandSudah); totalRow.getCell(3).setCellStyle(styleSubHeader);
+            totalRow.createCell(4).setCellValue(grandSedang); totalRow.getCell(4).setCellStyle(styleSubHeader);
+            totalRow.createCell(5).setCellValue(grandBelum); totalRow.getCell(5).setCellStyle(styleSubHeader);
+            totalRow.createCell(6).setCellValue(Math.round(gHadir * 10.0) / 10.0); totalRow.getCell(6).setCellStyle(styleSubHeader);
+            totalRow.createCell(7).setCellValue(grandMax != null ? grandMax : 0.0); totalRow.getCell(7).setCellStyle(styleSubHeader);
+            totalRow.createCell(8).setCellValue(grandMin != null ? grandMin : 0.0); totalRow.getCell(8).setCellStyle(styleSubHeader);
+            totalRow.createCell(9).setCellValue(Math.round(gAvg * 10.0) / 10.0); totalRow.getCell(9).setCellStyle(styleSubHeader);
+            totalRow.createCell(10).setCellValue(grandTuntas); totalRow.getCell(10).setCellStyle(styleSubHeader);
+            totalRow.createCell(11).setCellValue(grandBelumTuntas); totalRow.getCell(11).setCellStyle(styleSubHeader);
+            totalRow.createCell(12).setCellValue(Math.round(gKetuntasan * 10.0) / 10.0); totalRow.getCell(12).setCellStyle(styleSubHeader);
+
+            for (int i = 0; i < caHeaders.length; i++) {
+                classAnalysisSheet.autoSizeColumn(i);
+                int cw = classAnalysisSheet.getColumnWidth(i);
+                classAnalysisSheet.setColumnWidth(i, Math.min(Math.max(cw + 900, 2800), 10000));
+            }
+
             workbook.write(out);
             return out.toByteArray();
         } catch (Exception e) {
