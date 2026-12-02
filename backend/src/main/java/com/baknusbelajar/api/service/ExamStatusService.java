@@ -2,9 +2,15 @@ package com.baknusbelajar.api.service;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -62,6 +68,20 @@ public class ExamStatusService {
         removeStudent(ujianId, nisn, "");
     }
 
+    private Set<String> scanKeys(String pattern) {
+        Set<String> keys = redisTemplate.execute((RedisCallback<Set<String>>) connection -> {
+            Set<String> found = new HashSet<>();
+            ScanOptions options = ScanOptions.scanOptions().match(pattern).count(200).build();
+            try (Cursor<byte[]> cursor = connection.keyCommands().scan(options)) {
+                while (cursor.hasNext()) {
+                    found.add(new String(cursor.next(), StandardCharsets.UTF_8));
+                }
+            }
+            return found;
+        });
+        return keys != null ? keys : Collections.emptySet();
+    }
+
     /**
      * Get list of active students for a specific exam.
      */
@@ -69,8 +89,8 @@ public class ExamStatusService {
         String pattern = (ruangId != null)
                 ? EXAM_ROOM_PRESENCE_USER_PREFIX + ujianId + ":" + ruangId + ":*"
                 : EXAM_PRESENCE_USER_PREFIX + ujianId + ":*";
-        Set<String> keys = redisTemplate.keys(pattern);
-        if (keys == null || keys.isEmpty()) {
+        Set<String> keys = scanKeys(pattern);
+        if (keys.isEmpty()) {
             return Collections.emptySet();
         }
         List<String> values = redisTemplate.opsForValue().multiGet(keys);
@@ -91,8 +111,8 @@ public class ExamStatusService {
             return;
         }
         redisTemplate.delete(EXAM_PRESENCE_USER_PREFIX + ujianId + ":" + nisn);
-        Set<String> roomKeys = redisTemplate.keys(EXAM_ROOM_PRESENCE_USER_PREFIX + ujianId + ":*:" + nisn);
-        if (roomKeys != null && !roomKeys.isEmpty()) {
+        Set<String> roomKeys = scanKeys(EXAM_ROOM_PRESENCE_USER_PREFIX + ujianId + ":*:" + nisn);
+        if (!roomKeys.isEmpty()) {
             redisTemplate.delete(roomKeys);
         }
     }
@@ -107,6 +127,40 @@ public class ExamStatusService {
         String browser = parseBrowser(ua);
         String payload = ip + "||" + os + "||" + browser;
         redisTemplate.opsForValue().set(EXAM_DEVICE_META_PREFIX + ujianId + ":" + nisn, payload, 5, TimeUnit.HOURS);
+    }
+
+    public Map<String, Map<String, String>> getDeviceMetadataMap(Long ujianId, Collection<String> nisns) {
+        if (ujianId == null || nisns == null || nisns.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<String> cleanNisns = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        for (String n : nisns) {
+            if (n != null && !n.isBlank()) {
+                cleanNisns.add(n);
+                keys.add(EXAM_DEVICE_META_PREFIX + ujianId + ":" + n);
+            }
+        }
+        if (keys.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<String> values = redisTemplate.opsForValue().multiGet(keys);
+        if (values == null) {
+            return Collections.emptyMap();
+        }
+        Map<String, Map<String, String>> result = new HashMap<>();
+        for (int i = 0; i < cleanNisns.size() && i < values.size(); i++) {
+            String raw = values.get(i);
+            if (raw != null && !raw.isEmpty()) {
+                String[] parts = raw.split("\\|\\|", -1);
+                Map<String, String> meta = new HashMap<>();
+                meta.put("ipAddress", parts.length > 0 ? parts[0] : "-");
+                meta.put("osName", parts.length > 1 ? parts[1] : "-");
+                meta.put("browserName", parts.length > 2 ? parts[2] : "-");
+                result.put(cleanNisns.get(i), meta);
+            }
+        }
+        return result;
     }
 
     public Map<String, String> getDeviceMetadata(Long ujianId, String nisn) {

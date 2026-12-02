@@ -10,5 +10,7 @@ import java.util.Optional;
 public interface SiswaUjianStatusRepository extends JpaRepository<SiswaUjianStatus, Long> {
     java.util.List<SiswaUjianStatus> findByUjianMapelId(Long ujianMapelId);
 
+    java.util.List<SiswaUjianStatus> findBySiswaId(Long siswaId);
+
     Optional<SiswaUjianStatus> findBySiswaIdAndUjianMapelId(Long siswaId, Long ujianMapelId);
 }

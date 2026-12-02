@@ -27,6 +27,7 @@ public class SoalPGService {
     private final KartuSoalService kartuSoalService;
     private final JawabanPGService jawabanPGService;
 
+    @Cacheable(value = "soalPGCache", key = "#ujianId + '-' + #includeKunci")
     @Transactional
     public List<SoalPGDTO> getSoalByUjian(Long ujianId, boolean includeKunci) {
         List<SoalPG> soalList = soalPGRepository.findByUjianMapelId(ujianId);

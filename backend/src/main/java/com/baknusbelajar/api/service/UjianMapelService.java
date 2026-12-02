@@ -84,6 +84,26 @@ public class UjianMapelService {
         Map<Long, com.baknusbelajar.api.entity.Siswa> uniqueSiswa = siswaList.stream()
                 .collect(Collectors.toMap(com.baknusbelajar.api.entity.Siswa::getId, s -> s, (s1, s2) -> s1));
 
+        // Preload status ujian per siswa dalam 1 query batch (menghindari N+1 query ke Oracle)
+        Map<Long, com.baknusbelajar.api.entity.SiswaUjianStatus> statusBySiswaId = new java.util.HashMap<>();
+        for (com.baknusbelajar.api.entity.SiswaUjianStatus st : siswaUjianStatusRepository.findByUjianMapelId(ujianId)) {
+            if (st.getSiswa() != null) {
+                statusBySiswaId.put(st.getSiswa().getId(), st);
+            }
+        }
+
+        // Preload metadata perangkat untuk siswa online dalam 1 Redis multiGet
+        java.util.Set<String> onlineNisns = new java.util.HashSet<>();
+        if (onlineStudents != null) {
+            for (String os : onlineStudents) {
+                int idx = os != null ? os.indexOf(':') : -1;
+                if (idx > 0) onlineNisns.add(os.substring(0, idx));
+            }
+        }
+        Map<String, Map<String, String>> deviceMetaMap = (examStatusService != null && !onlineNisns.isEmpty())
+                ? examStatusService.getDeviceMetadataMap(ujianId, onlineNisns)
+                : java.util.Collections.emptyMap();
+
         return uniqueSiswa.values().stream().map(siswa -> {
             com.baknusbelajar.api.dto.exam.ExamMonitoringDTO dto = new com.baknusbelajar.api.dto.exam.ExamMonitoringDTO();
             dto.setSiswaId(siswa.getId());
@@ -99,22 +119,21 @@ public class UjianMapelService {
             }
 
             // Periksa online status
-            boolean isOnline = onlineStudents != null && onlineStudents.stream().anyMatch(os -> os.startsWith(siswa.getNisn() + ":"));
+            boolean isOnline = siswa.getNisn() != null && onlineNisns.contains(siswa.getNisn());
             dto.setIsOnline(isOnline);
-            if (isOnline && siswa.getNisn() != null && examStatusService != null) {
-                var meta = examStatusService.getDeviceMetadata(ujianId, siswa.getNisn());
+            if (isOnline && siswa.getNisn() != null) {
+                var meta = deviceMetaMap.getOrDefault(siswa.getNisn(), java.util.Collections.emptyMap());
                 dto.setIpAddress(meta.getOrDefault("ipAddress", "-"));
                 dto.setOsName(meta.getOrDefault("osName", "Tidak Diketahui"));
                 dto.setBrowserName(meta.getOrDefault("browserName", "Tidak Diketahui"));
             }
 
-            // Periksa status pengerjaan & waktu
-            var statusOpt = siswaUjianStatusRepository.findBySiswaIdAndUjianMapelId(siswa.getId(), ujianId);
-            boolean isFinished = statusOpt.map(status -> Boolean.TRUE.equals(status.getStatusSelesai())).orElse(false);
+            // Periksa status pengerjaan & waktu (dari map batch)
+            var status = statusBySiswaId.get(siswa.getId());
+            boolean isFinished = status != null && Boolean.TRUE.equals(status.getStatusSelesai());
             dto.setIsFinished(isFinished);
 
-            if (statusOpt.isPresent()) {
-                var status = statusOpt.get();
+            if (status != null) {
                 dto.setWaktuMulai(status.getWaktuMulaiSiswa());
                 dto.setWaktuSelesai(status.getWaktuSelesai());
                 if (status.getWaktuMulaiSiswa() != null && !isFinished && ujian.getDurasi() != null) {
@@ -185,31 +204,36 @@ public class UjianMapelService {
             }
         }
 
+        // Preload status pengerjaan siswa dalam 1 query batch (menghindari 2xN query per mapel)
+        Map<Long, com.baknusbelajar.api.entity.SiswaUjianStatus> statusByUjianId = new java.util.HashMap<>();
+        if (!isAdminOrStaff) {
+            for (com.baknusbelajar.api.entity.SiswaUjianStatus st : siswaUjianStatusRepository.findBySiswaId(siswa.getId())) {
+                if (st.getUjianMapel() != null) {
+                    statusByUjianId.put(st.getUjianMapel().getId(), st);
+                }
+            }
+        }
+
         return distinctMap.values().stream()
                 .map(e -> {
                     UjianMapelDTO dto = mapToDTO(e, false);
-                    boolean isFinished = siswaUjianStatusRepository
-                            .findBySiswaIdAndUjianMapelId(siswa.getId(), e.getId())
-                            .map(status -> status.getStatusSelesai())
-                            .orElse(false);
+                    var status = statusByUjianId.get(e.getId());
+                    boolean isFinished = status != null && Boolean.TRUE.equals(status.getStatusSelesai());
                     dto.setIsFinished(isFinished);
 
-                    siswaUjianStatusRepository.findBySiswaIdAndUjianMapelId(siswa.getId(), e.getId())
-                            .ifPresent(status -> {
-                                if (status.getWaktuMulaiSiswa() != null && !isFinished) {
-                                    if (e.getWaktuMulai() != null && status.getWaktuMulaiSiswa().isBefore(e.getWaktuMulai())) {
-                                        dto.setSisaWaktuDetik((long) (e.getDurasi() * 60));
-                                    } else {
-                                        long secondsElapsed = java.time.Duration
-                                                .between(status.getWaktuMulaiSiswa(), java.time.LocalDateTime.now())
-                                                .getSeconds();
-                                        long remainingDetik = (e.getDurasi() * 60) - secondsElapsed;
-                                        if (remainingDetik < 0)
-                                            remainingDetik = 0;
-                                        dto.setSisaWaktuDetik(remainingDetik);
-                                    }
-                                }
-                            });
+                    if (status != null && status.getWaktuMulaiSiswa() != null && !isFinished) {
+                        if (e.getWaktuMulai() != null && status.getWaktuMulaiSiswa().isBefore(e.getWaktuMulai())) {
+                            dto.setSisaWaktuDetik((long) (e.getDurasi() * 60));
+                        } else {
+                            long secondsElapsed = java.time.Duration
+                                    .between(status.getWaktuMulaiSiswa(), java.time.LocalDateTime.now())
+                                    .getSeconds();
+                            long remainingDetik = (e.getDurasi() * 60) - secondsElapsed;
+                            if (remainingDetik < 0)
+                                remainingDetik = 0;
+                            dto.setSisaWaktuDetik(remainingDetik);
+                        }
+                    }
 
                     if (isFinished && dto.getTampilkanNilai()) {
                         try {
