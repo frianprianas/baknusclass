@@ -2947,7 +2947,7 @@ const StudentExams = () => {
                                     const isAdminOrStaff = user && (user.role === 'ADMIN' || user.role === 'TU' || user.role === 'GURU');
                                     const startTime = parseDateSafe(ex.waktuMulai);
                                     const endTime = parseDateSafe(ex.waktuSelesai);
-                                    const toleranceTime = startTime ? new Date(startTime.getTime() + 30 * 60 * 1000) : null;
+                                    const toleranceTime = startTime ? new Date(startTime.getTime() + 60 * 60 * 1000) : null;
                                     const isCurrentlyTaking = ex.sisaWaktuDetik !== undefined && ex.sisaWaktuDetik !== null && ex.sisaWaktuDetik > 0;
 
                                     let lockInfo = null;
@@ -2962,9 +2962,9 @@ const StudentExams = () => {
                                         } else if (startTime && !isCurrentlyTaking && toleranceTime && currentTime > toleranceTime) {
                                             lockInfo = {
                                                 type: 'LATE_LOCKED',
-                                                btnText: 'Terkunci (Terlambat > 30 Menit)',
+                                                btnText: 'Terkunci (Terlambat > 60 Menit)',
                                                 btnStyle: { background: '#fee2e2', color: '#b91c1c', border: '1.5px solid #fca5a5', cursor: 'not-allowed' },
-                                                message: `Batas toleransi masuk ujian "${ex.namaMapel}" telah berakhir!\n\nUjian dimulai pukul ${formatTimeSafe(startTime)} WIB dan batas maksimal masuk adalah pukul ${formatTimeSafe(toleranceTime)} WIB (toleransi 30 menit).\n\nSilakan segera hubungi proktor/pengawas ujian untuk mendapatkan dispensasi.`
+                                                message: `Batas toleransi masuk ujian "${ex.namaMapel}" telah berakhir!\n\nUjian dimulai pukul ${formatTimeSafe(startTime)} WIB dan batas maksimal masuk adalah pukul ${formatTimeSafe(toleranceTime)} WIB (toleransi 60 menit).\n\nSilakan segera hubungi proktor/pengawas ujian untuk mendapatkan dispensasi.`
                                             };
                                         } else if (endTime && currentTime > endTime) {
                                             lockInfo = {
@@ -3068,7 +3068,7 @@ const StudentExams = () => {
                                     const isAdminOrStaff = user && (user.role === 'ADMIN' || user.role === 'TU' || user.role === 'GURU');
                                     const startTime = parseDateSafe(ex.waktuMulai);
                                     const endTime = parseDateSafe(ex.waktuSelesai);
-                                    const toleranceTime = startTime ? new Date(startTime.getTime() + 30 * 60 * 1000) : null;
+                                    const toleranceTime = startTime ? new Date(startTime.getTime() + 60 * 60 * 1000) : null;
                                     const isCurrentlyTaking = ex.sisaWaktuDetik !== undefined && ex.sisaWaktuDetik !== null && ex.sisaWaktuDetik > 0;
 
                                     if (!isPractice && !isAdminOrStaff) {
@@ -3088,7 +3088,7 @@ const StudentExams = () => {
                                             );
                                         }
                                         if (startTime && !isCurrentlyTaking && toleranceTime && currentTime > toleranceTime) {
-                                            const lockMsg = `Batas toleransi masuk ujian "${ex.namaMapel}" telah berakhir!\n\nUjian dimulai pukul ${formatTimeSafe(startTime)} WIB dan batas maksimal masuk adalah pukul ${formatTimeSafe(toleranceTime)} WIB (toleransi 30 menit).\n\nSilakan segera hubungi proktor/pengawas ujian untuk mendapatkan dispensasi.`;
+                                            const lockMsg = `Batas toleransi masuk ujian "${ex.namaMapel}" telah berakhir!\n\nUjian dimulai pukul ${formatTimeSafe(startTime)} WIB dan batas maksimal masuk adalah pukul ${formatTimeSafe(toleranceTime)} WIB (toleransi 60 menit).\n\nSilakan segera hubungi proktor/pengawas ujian untuk mendapatkan dispensasi.`;
                                             return (
                                                 <button
                                                     type="button"
@@ -3098,7 +3098,7 @@ const StudentExams = () => {
                                                     title={lockMsg}
                                                 >
                                                     <Lock size={16} />
-                                                    Terkunci (Terlambat > 30 Menit)
+                                                    Terkunci (Terlambat > 60 Menit)
                                                 </button>
                                             );
                                         }

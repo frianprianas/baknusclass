@@ -441,11 +441,11 @@ public class UjianMapelService {
                         .orElse(null);
                 boolean hasStarted = existingStatus != null && existingStatus.getWaktuMulaiSiswa() != null;
 
-                // 2. Jika belum pernah mulai, periksa toleransi 30 menit dari waktuMulai
+                // 2. Jika belum pernah mulai, periksa toleransi 60 menit dari waktuMulai
                 if (!hasStarted) {
-                    java.time.LocalDateTime batasToleransi = entity.getWaktuMulai().plusMinutes(30);
+                    java.time.LocalDateTime batasToleransi = entity.getWaktuMulai().plusMinutes(60);
                     if (now.isAfter(batasToleransi)) {
-                        throw new RuntimeException("Batas toleransi masuk ujian telah berakhir (Maksimal 30 menit setelah ujian dimulai pukul " +
+                        throw new RuntimeException("Batas toleransi masuk ujian telah berakhir (Maksimal 60 menit setelah ujian dimulai pukul " +
                                 entity.getWaktuMulai().format(dtf) + " WIB). Silakan hubungi proktor/pengawas.");
                     }
                 }
