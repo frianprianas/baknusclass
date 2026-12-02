@@ -16,5 +16,6 @@ public class AuthResponse {
     private Long userId;
     private Long kelasId;
     private String namaKelas;
+    private String nisn;
     private Boolean isCoAdmin;
 }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { User, Lock, Eye, EyeOff, Loader2, Info } from 'lucide-react';
+import { User, Lock, Eye, EyeOff, Loader2, Info, ShieldCheck, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -10,6 +10,7 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [pendingStudentAuth, setPendingStudentAuth] = useState(null);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -27,17 +28,34 @@ const Login = () => {
         email: loginIdentifier,
         password
       });
-      const { token, role, name, profileId, email, kelasId, namaKelas, userId, isCoAdmin } = response.data;
-      localStorage.setItem('token', token);
-      localStorage.setItem('user', JSON.stringify({ role, name, profileId, email, kelasId, namaKelas, userId, isCoAdmin }));
+      const { token, role, name, profileId, email, kelasId, namaKelas, nisn, userId, isCoAdmin } = response.data;
+      const userData = { role, name, profileId, email, kelasId, namaKelas, nisn, userId, isCoAdmin };
 
-
-      navigate('/dashboard');
+      if (role === 'SISWA') {
+        setPendingStudentAuth({ token, user: userData });
+      } else {
+        localStorage.setItem('token', token);
+        localStorage.setItem('user', JSON.stringify(userData));
+        navigate('/dashboard');
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Login gagal. Periksa kembali username dan password.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleConfirmStudentLogin = () => {
+    if (!pendingStudentAuth) return;
+    localStorage.setItem('token', pendingStudentAuth.token);
+    localStorage.setItem('user', JSON.stringify(pendingStudentAuth.user));
+    setPendingStudentAuth(null);
+    navigate('/dashboard');
+  };
+
+  const handleCancelStudentLogin = () => {
+    setPendingStudentAuth(null);
+    setPassword('');
   };
 
   return (
@@ -131,6 +149,169 @@ const Login = () => {
           </div>
         </div>
       </div>
+
+      {pendingStudentAuth && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 50,
+            backgroundColor: 'rgba(15, 23, 42, 0.78)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '460px',
+              backgroundColor: '#ffffff',
+              borderRadius: '24px',
+              padding: '28px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.45)',
+              color: '#0f172a'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '18px' }}>
+              <div
+                style={{
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '12px',
+                  backgroundColor: '#eff6ff',
+                  color: '#2563eb',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <ShieldCheck size={24} />
+              </div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: '#0f172a' }}>
+                  Konfirmasi Identitas Akun
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: '#64748b' }}>
+                  Periksa kembali data akun Anda sebelum masuk ke dashboard
+                </p>
+              </div>
+            </div>
+
+            <div
+              style={{
+                backgroundColor: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '14px',
+                padding: '16px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+                marginBottom: '16px'
+              }}
+            >
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', marginBottom: '3px' }}>
+                  NIS / NISN
+                </label>
+                <div style={{ fontSize: '0.95rem', fontWeight: 600, color: '#0f172a' }}>
+                  {pendingStudentAuth.user.nisn || '-'}
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', marginBottom: '3px' }}>
+                  Nama Lengkap
+                </label>
+                <div style={{ fontSize: '0.95rem', fontWeight: 600, color: '#0f172a' }}>
+                  {pendingStudentAuth.user.name || '-'}
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', marginBottom: '3px' }}>
+                  Email
+                </label>
+                <div style={{ fontSize: '0.95rem', fontWeight: 500, color: '#1e293b', wordBreak: 'break-all' }}>
+                  {pendingStudentAuth.user.email || '-'}
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', marginBottom: '3px' }}>
+                  Kelas
+                </label>
+                <div style={{ fontSize: '0.95rem', fontWeight: 600, color: '#0f172a' }}>
+                  {pendingStudentAuth.user.namaKelas || '-'}
+                </div>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '10px',
+                backgroundColor: '#fffbeb',
+                border: '1px solid #fde68a',
+                borderRadius: '12px',
+                padding: '12px 14px',
+                marginBottom: '20px',
+                color: '#92400e',
+                fontSize: '0.88rem',
+                lineHeight: 1.45
+              }}
+            >
+              <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '2px', color: '#d97706' }} />
+              <span>
+                <strong>Pastikan Akun ini adalah milik anda sendiri, Jika bukan hubungin Administrator sekolah</strong>
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={handleCancelStudentLogin}
+                style={{
+                  padding: '10px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#475569',
+                  fontWeight: 600,
+                  fontSize: '0.9rem',
+                  cursor: 'pointer'
+                }}
+              >
+                Bukan Akun Saya
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmStudentLogin}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '10px 20px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                  color: '#ffffff',
+                  fontWeight: 600,
+                  fontSize: '0.9rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <CheckCircle2 size={16} />
+                <span>OK</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <style>{`
         .login-page {

@@ -140,6 +140,7 @@ public class AuthService {
         Long profileId = null;
         Long kelasId = null;
         String namaKelas = null;
+        String nisn = null;
         Boolean isCoAdmin = false;
 
         if ("SISWA".equalsIgnoreCase(user.getRole())) {
@@ -151,6 +152,7 @@ public class AuthService {
                 var siswa = s.get();
                 name = siswa.getNamaLengkap() != null ? siswa.getNamaLengkap() : name;
                 profileId = siswa.getId();
+                nisn = siswa.getNisn();
                 if (siswa.getKelas() != null) {
                     kelasId = siswa.getKelas().getId();
                     namaKelas = siswa.getKelas().getNamaKelas();
@@ -170,6 +172,6 @@ public class AuthService {
         Authentication authentication = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
         String jwt = jwtTokenProvider.generateToken(authentication);
 
-        return new AuthResponse(jwt, user.getRole(), user.getEmail(), name, profileId, user.getId(), kelasId, namaKelas, isCoAdmin);
+        return new AuthResponse(jwt, user.getRole(), user.getEmail(), name, profileId, user.getId(), kelasId, namaKelas, nisn, isCoAdmin);
     }
 }
