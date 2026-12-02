@@ -123,8 +123,7 @@ public class UjianMapelController {
             }
             boolean valid = ujianMapelService.validateToken(id, ujianToken, userDetails.getId());
             if (valid) {
-                examStatusService.markAsActive(id, studentKey, siswa.getNamaLengkap(), null);
-                examStatusService.saveDeviceMetadata(id, studentKey, request);
+                examStatusService.markStudentActive(id, siswa.getId(), studentKey, siswa.getNamaLengkap(), request);
             }
             return ResponseEntity.ok(valid);
         } catch (RuntimeException e) {
@@ -159,9 +158,11 @@ public class UjianMapelController {
             HttpServletRequest request) {
         String resolvedNisn = nisn != null ? nisn : "";
         String resolvedNama = nama != null ? nama : "";
+        Long resolvedSiswaId = null;
         if (authentication != null && authentication.getPrincipal() instanceof CustomUserDetails userDetails) {
             try {
                 var siswa = ujianMapelService.getOrCreateSiswaForUser(userDetails.getId());
+                resolvedSiswaId = siswa.getId();
                 if (siswa.getNisn() != null && !siswa.getNisn().isEmpty()) {
                     resolvedNisn = siswa.getNisn();
                 } else if (resolvedNisn.isEmpty()) {
@@ -173,9 +174,11 @@ public class UjianMapelController {
             } catch (Exception ignored) {
             }
         }
-        if (!resolvedNisn.isEmpty()) {
-            examStatusService.markAsActive(id, resolvedNisn, resolvedNama, ruangId);
-            examStatusService.saveDeviceMetadata(id, resolvedNisn, request);
+        if (resolvedSiswaId != null || !resolvedNisn.isEmpty()) {
+            examStatusService.markStudentActive(id, resolvedSiswaId, resolvedNisn, resolvedNama, request);
+            if (ruangId != null && !resolvedNisn.isEmpty()) {
+                examStatusService.markAsActive(id, resolvedNisn, resolvedNama, ruangId);
+            }
         }
         return ResponseEntity.ok().build();
     }

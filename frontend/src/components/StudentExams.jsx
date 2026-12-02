@@ -844,16 +844,22 @@ const StudentExams = () => {
             setRaguState(prev => ({ ...prev, ...existingRagu }));
             setWhiteboards(prev => ({ ...prev, ...existingWhiteboards }));
 
-            // Send immediate keep-alive heartbeat and repeat every 30s
+            // Send immediate keep-alive heartbeat, repeat every 25s, and refresh on tab return
             const sendKeepAlive = () => {
                 axios.post(`/api/exam/ujian-mapel/${exam.id}/keep-alive`, {}, { headers })
                     .catch(() => console.log('Keep-alive failed'));
             };
             sendKeepAlive();
-            const keepAliveInterval = setInterval(sendKeepAlive, 30000);
+            const keepAliveInterval = setInterval(sendKeepAlive, 25000);
+            const handleVisibilityKeepAlive = () => {
+                if (document.visibilityState === 'visible') {
+                    sendKeepAlive();
+                }
+            };
+            document.addEventListener('visibilitychange', handleVisibilityKeepAlive);
 
-            // Save interval to handle cleanup later if needed
-            setCurrentExam(prev => ({ ...prev, keepAliveInterval }));
+            // Save interval & listener to handle cleanup later
+            setCurrentExam(prev => ({ ...prev, keepAliveInterval, handleVisibilityKeepAlive }));
 
         } catch (err) {
             console.error('Failed to start exam:', err);
@@ -1039,6 +1045,9 @@ const StudentExams = () => {
             exitFullscreenManually();
 
             if (currentExam.keepAliveInterval) clearInterval(currentExam.keepAliveInterval);
+            if (currentExam.handleVisibilityKeepAlive) {
+                document.removeEventListener('visibilitychange', currentExam.handleVisibilityKeepAlive);
+            }
 
             // 6. Close exam view immediately
             setCurrentExam(null);

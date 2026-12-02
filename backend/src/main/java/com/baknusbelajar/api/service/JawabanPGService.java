@@ -26,6 +26,7 @@ public class JawabanPGService {
     private final SiswaRepository siswaRepository;
     private final SiswaUjianStatusRepository siswaUjianStatusRepository;
     private final com.baknusbelajar.api.repository.UserRepository userRepository;
+    private final ExamStatusService examStatusService;
 
     private com.baknusbelajar.api.entity.Siswa createSimulationSiswa(Long userId) {
         return siswaRepository.findByUserId(userId).orElseGet(() -> {
@@ -144,7 +145,20 @@ public class JawabanPGService {
         entity.setSkor(result.skor);
         entity.setIsCorrect(result.isCorrect);
 
-        return mapToDTO(jawabanPGRepository.save(entity));
+        JawabanPG saved = jawabanPGRepository.save(entity);
+        if (soal.getUjianMapel() != null && examStatusService != null) {
+            try {
+                examStatusService.markStudentActive(
+                        soal.getUjianMapel().getId(),
+                        siswa.getId(),
+                        siswa.getNisn(),
+                        siswa.getNamaLengkap(),
+                        null
+                );
+            } catch (Exception ignored) {
+            }
+        }
+        return mapToDTO(saved);
     }
 
     @Transactional

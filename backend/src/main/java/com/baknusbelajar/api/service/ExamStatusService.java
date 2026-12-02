@@ -26,8 +26,34 @@ public class ExamStatusService {
     private final StringRedisTemplate redisTemplate;
     private static final String EXAM_PRESENCE_USER_PREFIX = "exam:presence:user:"; // exam:presence:user:{ujianId}:{nisn}
     private static final String EXAM_ROOM_PRESENCE_USER_PREFIX = "exam:room:presence:user:"; // exam:room:presence:user:{ujianId}:{ruangId}:{nisn}
-    private static final String EXAM_DEVICE_META_PREFIX = "exam:device:meta:"; // exam:device:meta:{ujianId}:{nisn}
-    private static final long PRESENCE_TTL_SECONDS = 90;
+    private static final String EXAM_PRESENCE_ZSET_PREFIX = "exam:presence:zset:"; // exam:presence:zset:{ujianId} -> member: siswaId, score: expireAtMs
+    private static final String EXAM_DEVICE_META_PREFIX = "exam:device:meta:"; // exam:device:meta:{ujianId}:{key}
+    private static final long PRESENCE_TTL_SECONDS = 120;
+
+    /**
+     * Mark a student as active using both O(log N) ZSet (keyed by siswaId) and per-NISN key.
+     */
+    public void markStudentActive(Long ujianId, Long siswaId, String nisn, String namaSiswa, HttpServletRequest request) {
+        if (ujianId == null) return;
+        long nowMs = System.currentTimeMillis();
+        long expireAtMs = nowMs + (PRESENCE_TTL_SECONDS * 1000L);
+
+        if (siswaId != null) {
+            String zsetKey = EXAM_PRESENCE_ZSET_PREFIX + ujianId;
+            redisTemplate.opsForZSet().add(zsetKey, String.valueOf(siswaId), expireAtMs);
+            redisTemplate.opsForZSet().removeRangeByScore(zsetKey, 0, nowMs);
+            redisTemplate.expire(zsetKey, 5, TimeUnit.HOURS);
+            if (request != null) {
+                saveDeviceMetadata(ujianId, "ID:" + siswaId, request);
+            }
+        }
+        if (nisn != null && !nisn.isBlank()) {
+            markAsActive(ujianId, nisn, namaSiswa, null);
+            if (request != null) {
+                saveDeviceMetadata(ujianId, nisn, request);
+            }
+        }
+    }
 
     /**
      * Mark a student as active in an exam with a per-student TTL (90s)
@@ -86,34 +112,51 @@ public class ExamStatusService {
      * Get list of active students for a specific exam.
      */
     public Set<String> getActiveStudents(Long ujianId, Long ruangId) {
+        Set<String> active = new HashSet<>();
+        if (ruangId == null && ujianId != null) {
+            String zsetKey = EXAM_PRESENCE_ZSET_PREFIX + ujianId;
+            long nowMs = System.currentTimeMillis();
+            redisTemplate.opsForZSet().removeRangeByScore(zsetKey, 0, nowMs);
+            Set<String> ids = redisTemplate.opsForZSet().rangeByScore(zsetKey, nowMs, Double.POSITIVE_INFINITY);
+            if (ids != null) {
+                for (String id : ids) {
+                    if (id != null && !id.isEmpty()) {
+                        active.add("ID:" + id);
+                    }
+                }
+            }
+        }
+
         String pattern = (ruangId != null)
                 ? EXAM_ROOM_PRESENCE_USER_PREFIX + ujianId + ":" + ruangId + ":*"
                 : EXAM_PRESENCE_USER_PREFIX + ujianId + ":*";
         Set<String> keys = scanKeys(pattern);
-        if (keys.isEmpty()) {
-            return Collections.emptySet();
-        }
-        List<String> values = redisTemplate.opsForValue().multiGet(keys);
-        if (values == null || values.isEmpty()) {
-            return Collections.emptySet();
-        }
-        Set<String> active = new HashSet<>();
-        for (String v : values) {
-            if (v != null && !v.isEmpty()) {
-                active.add(v);
+        if (!keys.isEmpty()) {
+            List<String> values = redisTemplate.opsForValue().multiGet(keys);
+            if (values != null) {
+                for (String v : values) {
+                    if (v != null && !v.isEmpty()) {
+                        active.add(v);
+                    }
+                }
             }
         }
         return active;
     }
 
     public void removeStudent(Long ujianId, String nisn, String namaSiswa) {
-        if (nisn == null || nisn.isBlank()) {
-            return;
+        if (nisn != null && !nisn.isBlank()) {
+            redisTemplate.delete(EXAM_PRESENCE_USER_PREFIX + ujianId + ":" + nisn);
+            Set<String> roomKeys = scanKeys(EXAM_ROOM_PRESENCE_USER_PREFIX + ujianId + ":*:" + nisn);
+            if (!roomKeys.isEmpty()) {
+                redisTemplate.delete(roomKeys);
+            }
         }
-        redisTemplate.delete(EXAM_PRESENCE_USER_PREFIX + ujianId + ":" + nisn);
-        Set<String> roomKeys = scanKeys(EXAM_ROOM_PRESENCE_USER_PREFIX + ujianId + ":*:" + nisn);
-        if (!roomKeys.isEmpty()) {
-            redisTemplate.delete(roomKeys);
+    }
+
+    public void removeStudentById(Long ujianId, Long siswaId) {
+        if (ujianId != null && siswaId != null) {
+            redisTemplate.opsForZSet().remove(EXAM_PRESENCE_ZSET_PREFIX + ujianId, String.valueOf(siswaId));
         }
     }
 

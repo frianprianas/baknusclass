@@ -94,14 +94,28 @@ public class UjianMapelService {
 
         // Preload metadata perangkat untuk siswa online dalam 1 Redis multiGet
         java.util.Set<String> onlineNisns = new java.util.HashSet<>();
+        java.util.Set<Long> onlineSiswaIds = new java.util.HashSet<>();
+        java.util.List<String> metaKeys = new java.util.ArrayList<>();
         if (onlineStudents != null) {
             for (String os : onlineStudents) {
-                int idx = os != null ? os.indexOf(':') : -1;
-                if (idx > 0) onlineNisns.add(os.substring(0, idx));
+                if (os == null) continue;
+                if (os.startsWith("ID:")) {
+                    try {
+                        onlineSiswaIds.add(Long.parseLong(os.substring(3)));
+                        metaKeys.add(os);
+                    } catch (NumberFormatException ignored) {}
+                } else {
+                    int idx = os.indexOf(':');
+                    if (idx > 0) {
+                        String nis = os.substring(0, idx);
+                        onlineNisns.add(nis);
+                        metaKeys.add(nis);
+                    }
+                }
             }
         }
-        Map<String, Map<String, String>> deviceMetaMap = (examStatusService != null && !onlineNisns.isEmpty())
-                ? examStatusService.getDeviceMetadataMap(ujianId, onlineNisns)
+        Map<String, Map<String, String>> deviceMetaMap = (examStatusService != null && !metaKeys.isEmpty())
+                ? examStatusService.getDeviceMetadataMap(ujianId, metaKeys)
                 : java.util.Collections.emptyMap();
 
         return uniqueSiswa.values().stream().map(siswa -> {
@@ -118,11 +132,13 @@ public class UjianMapelService {
                 dto.setNamaKelas("Tanpa Kelas");
             }
 
-            // Periksa online status
-            boolean isOnline = siswa.getNisn() != null && onlineNisns.contains(siswa.getNisn());
+            // Periksa online status (via siswaId atau NISN)
+            boolean isOnline = onlineSiswaIds.contains(siswa.getId())
+                    || (siswa.getNisn() != null && onlineNisns.contains(siswa.getNisn()));
             dto.setIsOnline(isOnline);
-            if (isOnline && siswa.getNisn() != null) {
-                var meta = deviceMetaMap.getOrDefault(siswa.getNisn(), java.util.Collections.emptyMap());
+            if (isOnline) {
+                var meta = deviceMetaMap.getOrDefault("ID:" + siswa.getId(),
+                        siswa.getNisn() != null ? deviceMetaMap.getOrDefault(siswa.getNisn(), java.util.Collections.emptyMap()) : java.util.Collections.emptyMap());
                 dto.setIpAddress(meta.getOrDefault("ipAddress", "-"));
                 dto.setOsName(meta.getOrDefault("osName", "Tidak Diketahui"));
                 dto.setBrowserName(meta.getOrDefault("browserName", "Tidak Diketahui"));
@@ -298,9 +314,12 @@ public class UjianMapelService {
         status.setWaktuSelesai(java.time.LocalDateTime.now());
         siswaUjianStatusRepository.save(status);
 
-        if (siswa.getNisn() != null && examStatusService != null) {
+        if (examStatusService != null) {
             try {
-                examStatusService.removeStudent(ujianId, siswa.getNisn(), siswa.getNamaLengkap());
+                examStatusService.removeStudentById(ujianId, siswa.getId());
+                if (siswa.getNisn() != null) {
+                    examStatusService.removeStudent(ujianId, siswa.getNisn(), siswa.getNamaLengkap());
+                }
             } catch (Exception e) {
                 log.warn("Redis removeStudent error on finish: {}", e.getMessage());
             }
