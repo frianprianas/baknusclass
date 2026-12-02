@@ -152,7 +152,9 @@ public class UjianMapelService {
             }
 
             return dto;
-        }).sorted(java.util.Comparator.comparing(com.baknusbelajar.api.dto.exam.ExamMonitoringDTO::getNamaSiswa))
+        }).sorted(java.util.Comparator.comparing(
+                com.baknusbelajar.api.dto.exam.ExamMonitoringDTO::getNamaSiswa,
+                java.util.Comparator.nullsLast(String::compareToIgnoreCase)))
           .collect(Collectors.toList());
     }
     public List<UjianMapelDTO> getUjianByEvent(Long eventId) {

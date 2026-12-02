@@ -130,14 +130,34 @@ const SecurityToken = () => {
         eventId = selectedEventId,
         mapelFilter = selectedMapelFilter,
         currentExams = exams,
-        dateFilter = selectedDateFilter
+        dateFilter = selectedDateFilter,
+        force = false
     ) => {
-        if (!eventId || isRefreshingRef.current) return;
+        if (!eventId) return;
+        if (!force && isRefreshingRef.current) return;
         isRefreshingRef.current = true;
         setLoadingMonitoring(true);
         try {
             let combinedData = [];
             let hadSuccess = false;
+            const failedExamIds = new Set();
+
+            const fetchExamListSafely = async (targetExams) => {
+                const results = await Promise.all(
+                    targetExams.map(ex =>
+                        axios.get(`/api/exam/ujian-mapel/${ex.id}/monitoring`, { headers })
+                            .then(r => ({ ok: true, ujianId: ex.id, data: r.data || [] }))
+                            .catch(() => ({ ok: false, ujianId: ex.id, data: [] }))
+                    )
+                );
+                results.forEach(r => {
+                    if (!r.ok) failedExamIds.add(r.ujianId);
+                });
+                return {
+                    anyOk: results.some(r => r.ok),
+                    data: results.flatMap(r => r.data)
+                };
+            };
 
             if (mapelFilter !== 'ALL') {
                 // Fetch for specific ujian mapel
@@ -157,15 +177,9 @@ const SecurityToken = () => {
                         hadSuccess = true;
                         combinedData = [];
                     } else {
-                        const results = await Promise.all(
-                            dateExams.map(ex =>
-                                axios.get(`/api/exam/ujian-mapel/${ex.id}/monitoring`, { headers })
-                                    .then(r => ({ ok: true, data: r.data || [] }))
-                                    .catch(() => ({ ok: false, data: [] }))
-                            )
-                        );
-                        hadSuccess = results.some(r => r.ok);
-                        combinedData = results.flatMap(r => r.data);
+                        const res = await fetchExamListSafely(dateExams);
+                        hadSuccess = res.anyOk;
+                        combinedData = res.data;
                     }
                 } else {
                     // Fetch all exams in event
@@ -174,21 +188,19 @@ const SecurityToken = () => {
                         combinedData = res.data;
                         hadSuccess = true;
                     } else if (examsList.length > 0) {
-                        const results = await Promise.all(
-                            examsList.map(ex =>
-                                axios.get(`/api/exam/ujian-mapel/${ex.id}/monitoring`, { headers })
-                                    .then(r => ({ ok: true, data: r.data || [] }))
-                                    .catch(() => ({ ok: false, data: [] }))
-                            )
-                        );
-                        hadSuccess = results.some(r => r.ok);
-                        combinedData = results.flatMap(r => r.data);
+                        const fallbackRes = await fetchExamListSafely(examsList);
+                        hadSuccess = fallbackRes.anyOk;
+                        combinedData = fallbackRes.data;
                     }
                 }
             }
 
             if (hadSuccess) {
-                setMonitoringData(combinedData);
+                setMonitoringData(prev => {
+                    if (failedExamIds.size === 0) return combinedData;
+                    const preserved = (prev || []).filter(item => failedExamIds.has(item.ujianId));
+                    return [...combinedData, ...preserved];
+                });
                 const nowMs = Date.now();
                 setMonitoringFetchedAt(nowMs);
                 setLastUpdated(new Date(nowMs));
@@ -243,13 +255,13 @@ const SecurityToken = () => {
         if (selectedMapelFilter !== 'ALL') {
             setSelectedMapelFilter(nextMapel);
         }
-        refreshMonitoringData(selectedEventId, nextMapel, exams, val);
+        refreshMonitoringData(selectedEventId, nextMapel, exams, val, true);
     };
 
     const handleMapelFilterChange = (e) => {
         const val = e.target.value;
         setSelectedMapelFilter(val);
-        refreshMonitoringData(selectedEventId, val);
+        refreshMonitoringData(selectedEventId, val, exams, selectedDateFilter, true);
     };
 
     const [refreshingAllTokens, setRefreshingAllTokens] = useState(false);
@@ -441,6 +453,12 @@ const SecurityToken = () => {
             }
 
             return true;
+        }).sort((a, b) => {
+            const mCmp = (a.namaMapel || '').localeCompare(b.namaMapel || '');
+            if (mCmp !== 0) return mCmp;
+            const kCmp = (a.namaKelas || '').localeCompare(b.namaKelas || '');
+            if (kCmp !== 0) return kCmp;
+            return (a.namaSiswa || '').localeCompare(b.namaSiswa || '');
         });
     }, [dateFilteredMonitoringData, selectedKelasFilter, selectedStatusFilter, searchQuery]);
 
