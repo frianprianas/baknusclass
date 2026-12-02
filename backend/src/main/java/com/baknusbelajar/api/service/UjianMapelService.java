@@ -678,7 +678,6 @@ public class UjianMapelService {
         log.info("Exam ID {} reset successfully for all students", ujianId);
     }
 
-    @Transactional
     public void forceFinishUjianForStudent(Long ujianId, Long siswaId) {
         UjianMapel ujian = ujianMapelRepository.findById(ujianId)
                 .orElseThrow(() -> new RuntimeException("Ujian tidak ditemukan (ID: " + ujianId + ")"));
@@ -700,9 +699,9 @@ public class UjianMapelService {
         }
         status.setStatusSelesai(true);
         status.setWaktuSelesai(java.time.LocalDateTime.now());
-        siswaUjianStatusRepository.save(status);
+        siswaUjianStatusRepository.saveAndFlush(status);
 
-        // Auto-scoring PG:
+        // Auto-scoring PG (runs in REQUIRES_NEW so any scoring issue never rolls back statusSelesai)
         try {
             jawabanPGService.evaluateAndEnsureScoresForUjianAndSiswa(ujianId, siswa.getId());
         } catch (Exception ex) {
@@ -716,17 +715,19 @@ public class UjianMapelService {
             log.error("Error AI scoring for ujian: {}, siswa: {}", ujianId, siswa.getId(), ex);
         }
 
-        // Remove from active online redis
-        if (siswa.getNisn() != null && examStatusService != null) {
+        // Clear active Redis presence, ZSET, and device lock so student session is completely closed
+        if (examStatusService != null) {
             try {
-                examStatusService.removeStudent(ujianId, siswa.getNisn(), siswa.getNamaLengkap());
+                if (siswa.getNisn() != null && !siswa.getNisn().isBlank()) {
+                    examStatusService.resetPeserta(ujianId, siswa.getNisn());
+                }
+                examStatusService.removeStudentById(ujianId, siswa.getId());
             } catch (Exception e) {
-                log.warn("Redis removeStudent error: {}", e.getMessage());
+                log.warn("Redis cleanup error on forceFinish: {}", e.getMessage());
             }
         }
     }
 
-    @Transactional
     public Map<String, Object> forceFinishAllSedangUjian(Long ujianId) {
         List<ExamPesertaDTO> sedangList = getPesertaUjian(ujianId, null, "SEDANG");
         int count = 0;

@@ -169,14 +169,22 @@ public class JawabanPGService {
         Siswa siswa = siswaRepository.findById(siswaId).orElse(null);
         if (siswa == null) return;
 
+        List<JawabanPG> existingList = jawabanPGRepository.findBySiswaIdAndSoalPG_UjianMapel_Id(siswaId, ujianId);
+        Map<Long, JawabanPG> existingBySoalId = new HashMap<>();
+        for (JawabanPG j : existingList) {
+            if (j.getSoalPG() != null && j.getSoalPG().getId() != null) {
+                existingBySoalId.putIfAbsent(j.getSoalPG().getId(), j);
+            }
+        }
+
+        List<JawabanPG> toSave = new ArrayList<>(soalList.size());
         for (SoalPG soal : soalList) {
-            Optional<JawabanPG> existingOpt = jawabanPGRepository.findBySiswaIdAndSoalPGId(siswaId, soal.getId());
-            if (existingOpt.isPresent()) {
-                JawabanPG existing = existingOpt.get();
+            JawabanPG existing = existingBySoalId.get(soal.getId());
+            if (existing != null) {
                 ScoringResult result = calculateScore(soal, existing.getJawaban());
                 existing.setSkor(result.skor);
                 existing.setIsCorrect(result.isCorrect);
-                jawabanPGRepository.save(existing);
+                toSave.add(existing);
             } else {
                 // Buat jawaban kosong dengan skor 0
                 JawabanPG emptyAnswer = new JawabanPG();
@@ -186,9 +194,10 @@ public class JawabanPGService {
                 emptyAnswer.setRaguRagu(false);
                 emptyAnswer.setSkor(0.0);
                 emptyAnswer.setIsCorrect(false);
-                jawabanPGRepository.save(emptyAnswer);
+                toSave.add(emptyAnswer);
             }
         }
+        jawabanPGRepository.saveAll(toSave);
         log.info("Auto-score PG completed for Ujian ID: {}, Siswa ID: {}", ujianId, siswaId);
     }
 

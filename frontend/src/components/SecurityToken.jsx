@@ -265,6 +265,8 @@ const SecurityToken = () => {
     };
 
     const [refreshingAllTokens, setRefreshingAllTokens] = useState(false);
+    const [finishingStudentKey, setFinishingStudentKey] = useState(null);
+    const [finishingAll, setFinishingAll] = useState(false);
 
     const handleRefreshToken = async (id) => {
         if (!window.confirm('Generate ulang token ujian ini? Peserta akan memerlukan token baru untuk melanjutkan.')) return;
@@ -303,7 +305,7 @@ const SecurityToken = () => {
 
             await axios.post(`/api/exam/ujian-mapel/${targetUjianId}/reset-peserta?nisn=${nisn}`, {}, { headers });
             alert(`Sesi login untuk ${namaSiswa} berhasil direset!`);
-            refreshMonitoringData();
+            await refreshMonitoringData(selectedEventId, selectedMapelFilter, exams, selectedDateFilter, true);
         } catch (err) {
             alert('Gagal mereset sesi peserta');
         }
@@ -315,13 +317,18 @@ const SecurityToken = () => {
             alert('Data ujian atau siswa tidak ditemukan.');
             return;
         }
+        const key = `${targetUjianId}-${std.siswaId}`;
+        if (finishingStudentKey === key) return;
         if (!window.confirm(`Selesaikan ujian untuk ${std.namaSiswa} (${std.namaMapel || 'Mapel'}) sekarang?\n\nJawaban yang sudah tersimpan akan langsung dikunci dan dinilai otomatis.`)) return;
+        setFinishingStudentKey(key);
         try {
             const res = await axios.post(`/api/exam/ujian-mapel/${targetUjianId}/force-finish/${std.siswaId}`, {}, { headers });
             alert(res.data?.message || `Ujian ${std.namaSiswa} berhasil diselesaikan!`);
-            refreshMonitoringData();
+            await refreshMonitoringData(selectedEventId, selectedMapelFilter, exams, selectedDateFilter, true);
         } catch (err) {
             alert(err.response?.data?.message || 'Gagal menyelesaikan ujian siswa.');
+        } finally {
+            setFinishingStudentKey(null);
         }
     };
 
@@ -330,16 +337,20 @@ const SecurityToken = () => {
             alert('Pilih satu mata pelajaran terlebih dahulu untuk menyelesaikan semua peserta yang sedang mengerjakan.');
             return;
         }
+        if (finishingAll) return;
         const ongoingCount = filteredMonitoringList.filter(s => !s.isFinished && (s.isOnline || s.waktuMulai)).length;
         if (ongoingCount === 0) return;
         if (!window.confirm(`Selesaikan seluruh ${ongoingCount} peserta yang masih berstatus "Sedang Mengerjakan" pada mapel ini?\n\nSemua jawaban yang sudah masuk akan langsung dikunci dan dinilai.`)) return;
+        setFinishingAll(true);
         try {
             const res = await axios.post(`/api/exam/ujian-mapel/${selectedMapelFilter}/force-finish-all`, {}, { headers });
             const finishedCount = res.data?.finishedCount ?? ongoingCount;
             alert(`Berhasil menyelesaikan ${finishedCount} peserta.`);
-            refreshMonitoringData();
+            await refreshMonitoringData(selectedEventId, selectedMapelFilter, exams, selectedDateFilter, true);
         } catch (err) {
             alert(err.response?.data?.message || 'Gagal menyelesaikan ujian secara massal.');
+        } finally {
+            setFinishingAll(false);
         }
     };
 
@@ -805,6 +816,7 @@ const SecurityToken = () => {
                                 <button
                                     type="button"
                                     onClick={handleForceFinishAllForExam}
+                                    disabled={finishingAll}
                                     style={{
                                         background: '#ecfdf5',
                                         color: '#047857',
@@ -813,14 +825,15 @@ const SecurityToken = () => {
                                         borderRadius: '8px',
                                         fontSize: '0.8rem',
                                         fontWeight: 700,
-                                        cursor: 'pointer',
+                                        cursor: finishingAll ? 'wait' : 'pointer',
+                                        opacity: finishingAll ? 0.65 : 1,
                                         display: 'inline-flex',
                                         alignItems: 'center',
                                         gap: '6px'
                                     }}
                                     title="Paksa selesaikan semua siswa yang belum klik Finish pada mapel ini"
                                 >
-                                    <CheckCircle2 size={14} /> Selesaikan Semua (Sedang)
+                                    <CheckCircle2 size={14} /> {finishingAll ? 'Menyelesaikan...' : 'Selesaikan Semua (Sedang)'}
                                 </button>
                             )}
                             <div style={{ fontSize: '0.85rem', color: '#475569' }}>
@@ -996,28 +1009,34 @@ const SecurityToken = () => {
                                                         >
                                                             Reset Login
                                                         </button>
-                                                        {!isFinished && isOngoing && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleForceFinishStudent(std)}
-                                                                style={{
-                                                                    background: '#ecfdf5',
-                                                                    color: '#047857',
-                                                                    border: '1px solid #a7f3d0',
-                                                                    padding: '5px 10px',
-                                                                    borderRadius: '6px',
-                                                                    fontSize: '0.75rem',
-                                                                    fontWeight: 700,
-                                                                    cursor: 'pointer',
-                                                                    display: 'inline-flex',
-                                                                    alignItems: 'center',
-                                                                    gap: '4px'
-                                                                }}
-                                                                title="Selesaikan ujian siswa ini dan nilai jawabannya sekarang"
-                                                            >
-                                                                <CheckCircle2 size={12} /> Selesaikan
-                                                            </button>
-                                                        )}
+                                                        {!isFinished && isOngoing && (() => {
+                                                            const targetUjianId = std.ujianId || (selectedMapelFilter !== 'ALL' ? selectedMapelFilter : null);
+                                                            const isFinishingThis = finishingStudentKey === `${targetUjianId}-${std.siswaId}`;
+                                                            return (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleForceFinishStudent(std)}
+                                                                    disabled={isFinishingThis}
+                                                                    style={{
+                                                                        background: '#ecfdf5',
+                                                                        color: '#047857',
+                                                                        border: '1px solid #a7f3d0',
+                                                                        padding: '5px 10px',
+                                                                        borderRadius: '6px',
+                                                                        fontSize: '0.75rem',
+                                                                        fontWeight: 700,
+                                                                        cursor: isFinishingThis ? 'wait' : 'pointer',
+                                                                        opacity: isFinishingThis ? 0.65 : 1,
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '4px'
+                                                                    }}
+                                                                    title="Selesaikan ujian siswa ini dan nilai jawabannya sekarang"
+                                                                >
+                                                                    <CheckCircle2 size={12} /> {isFinishingThis ? 'Menyelesaikan...' : 'Selesaikan'}
+                                                                </button>
+                                                            );
+                                                        })()}
                                                     </div>
                                                 </td>
                                             </tr>
