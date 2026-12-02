@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import Sidebar from './Sidebar';
 import {
@@ -16,9 +16,30 @@ import {
   Play,
   FileText,
   Clock,
-  CheckCircle2
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+
+const fetchWithRetry = async (fn, retries = 2, delayMs = 800) => {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      const status = err?.response?.status;
+      if (status && status >= 400 && status < 500) {
+        throw err;
+      }
+      if (attempt < retries) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+      }
+    }
+  }
+  throw lastErr;
+};
 
 const Dashboard = () => {
   const [summary, setSummary] = useState(null);
@@ -36,6 +57,7 @@ const Dashboard = () => {
   const [studentMateriCount, setStudentMateriCount] = useState(0);
   const [subjectSearchTerm, setSubjectSearchTerm] = useState('');
   const [todayAttendance, setTodayAttendance] = useState(null);
+  const [loadError, setLoadError] = useState(null);
 
   if (!token) {
     navigate('/login');
@@ -58,27 +80,36 @@ const Dashboard = () => {
 
   const [myExams, setMyExams] = useState([]);
 
-  useEffect(() => {
+  const loadDashboardData = useCallback(() => {
+    const authToken = localStorage.getItem('token');
+    if (!authToken) return;
+    setLoadError(null);
+
     const fetchSummary = async () => {
+      setLoading(true);
       try {
-        const token = localStorage.getItem('token');
-        const response = await axios.get('/api/dashboard/summary', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const response = await fetchWithRetry(() =>
+          axios.get('/api/dashboard/summary', {
+            headers: { Authorization: `Bearer ${authToken}` }
+          })
+        );
         setSummary(response.data);
       } catch (err) {
         console.error('Failed to fetch dashboard summary', err);
+        setLoadError('Sebagian data dashboard gagal dimuat karena server sedang sibuk. Klik "Coba Lagi" untuk memuat ulang.');
       } finally {
         setLoading(false);
       }
     };
 
     const fetchMyExams = async () => {
-      if (user.role !== 'GURU' || !token) return;
+      if (user.role !== 'GURU' || !authToken) return;
       try {
-        const res = await axios.get(`/api/exam/ujian-mapel/guru/${user.profileId}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const res = await fetchWithRetry(() =>
+          axios.get(`/api/exam/ujian-mapel/guru/${user.profileId}`, {
+            headers: { Authorization: `Bearer ${authToken}` }
+          })
+        );
         // Filter out exams where the event is explicitly inactive
         const activeExams = (res.data || []).filter(ex => ex.statusAktifEvent !== false);
         setMyExams(activeExams);
@@ -86,57 +117,81 @@ const Dashboard = () => {
     };
 
     const checkProctorStatus = async () => {
-      if (!token || user.role !== 'GURU') return;
+      if (!authToken || user.role !== 'GURU') return;
       try {
-        const res = await axios.get('/api/exam/event', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const res = await fetchWithRetry(() =>
+          axios.get('/api/exam/event', {
+            headers: { Authorization: `Bearer ${authToken}` }
+          })
+        );
         const active = res.data.filter(e => e.statusAktif && e.proktorIds?.includes(user.profileId));
         setProctorEvents(active);
       } catch (e) { console.error(e); }
     };
 
     const fetchStudentDashboardData = async () => {
-      if (user.role !== 'SISWA' || !token) return;
+      if (user.role !== 'SISWA' || !authToken) return;
       setLoadingSubjects(true);
+      let hasCriticalError = false;
       try {
         // 1. Fetch student's enrolled subjects
         let subjects = [];
         try {
-          const subResp = await axios.get('/api/enrollment/siswa-mapel/my', {
-            headers: { Authorization: `Bearer ${token}` }
-          });
+          const subResp = await fetchWithRetry(() =>
+            axios.get('/api/enrollment/siswa-mapel/my', {
+              headers: { Authorization: `Bearer ${authToken}` }
+            })
+          );
           subjects = subResp.data || [];
         } catch (e) {
           if (user.profileId) {
             try {
-              const subResp2 = await axios.get(`/api/enrollment/siswa-mapel/siswa/${user.profileId}`, {
-                headers: { Authorization: `Bearer ${token}` }
-              });
+              const subResp2 = await fetchWithRetry(() =>
+                axios.get(`/api/enrollment/siswa-mapel/siswa/${user.profileId}`, {
+                  headers: { Authorization: `Bearer ${authToken}` }
+                })
+              );
               subjects = subResp2.data || [];
-            } catch (e2) {}
+            } catch (e2) {
+              hasCriticalError = true;
+            }
+          } else {
+            hasCriticalError = true;
           }
         }
         setStudentSubjects(subjects);
 
         // 2. Check active exam events (do NOT auto-redirect, show alert instead)
         try {
-          const eventResp = await axios.get('/api/exam/event', {
-            headers: { Authorization: `Bearer ${token}` }
-          });
+          const eventResp = await fetchWithRetry(() =>
+            axios.get('/api/exam/event', {
+              headers: { Authorization: `Bearer ${authToken}` }
+            })
+          );
           const active = (eventResp.data || []).filter(e => e.statusAktif);
           setActiveExamEvents(active);
-        } catch (e) {}
+        } catch (e) {
+          hasCriticalError = true;
+        }
 
         // 3. Check materials count for student
         try {
-          const matResp = await axios.get('/api/materi/student/my', {
-            headers: { Authorization: `Bearer ${token}` }
-          });
+          const matResp = await fetchWithRetry(() =>
+            axios.get('/api/materi/student/my', {
+              headers: { Authorization: `Bearer ${authToken}` }
+            })
+          );
           setStudentMateriCount((matResp.data || []).length);
-        } catch (e) {}
+        } catch (e) {
+          hasCriticalError = true;
+        }
+
+        if (hasCriticalError) {
+          setLoadError('Sebagian data dashboard gagal dimuat karena server sedang sibuk. Klik "Coba Lagi" untuk memuat ulang.');
+        }
       } catch (err) {
         console.error('Failed to load student dashboard data', err);
+        setLoadError('Gagal memuat data dashboard. Klik "Coba Lagi" untuk memuat ulang.');
       } finally {
         setLoadingSubjects(false);
         setLoading(false);
@@ -144,20 +199,22 @@ const Dashboard = () => {
     };
 
     const fetchInternalTopics = async () => {
-      if (!['TU', 'GURU', 'ADMIN'].includes(user.role) || !token) return;
+      if (!['TU', 'GURU', 'ADMIN'].includes(user.role) || !authToken) return;
       try {
-        const res = await axios.get('/api/forum/topik/guru-only', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const res = await fetchWithRetry(() =>
+          axios.get('/api/forum/topik/guru-only', {
+            headers: { Authorization: `Bearer ${authToken}` }
+          })
+        );
         setInternalTopics(res.data.slice(0, 5));
       } catch (e) { console.error(e); }
     };
 
     const fetchTodayAttendance = async () => {
-      if (!token) return;
+      if (!authToken) return;
       try {
         const res = await axios.get('/api/dashboard/today-attendance', {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: { Authorization: `Bearer ${authToken}` }
         });
         if (res.data && res.data.available) {
           setTodayAttendance(res.data);
@@ -175,7 +232,11 @@ const Dashboard = () => {
     checkProctorStatus();
     if (user.role === 'SISWA') fetchStudentDashboardData();
     fetchTodayAttendance();
-  }, []);
+  }, [user.role, user.profileId]);
+
+  useEffect(() => {
+    loadDashboardData();
+  }, [loadDashboardData]);
 
   const getSubjectColor = (idx) => {
     const colors = [
@@ -201,6 +262,52 @@ const Dashboard = () => {
     (m.namaGuru || '').toLowerCase().includes(subjectSearchTerm.toLowerCase()) ||
     (m.kodeMapel || '').toLowerCase().includes(subjectSearchTerm.toLowerCase())
   );
+
+  const renderLoadErrorBanner = () => {
+    if (!loadError) return null;
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          padding: '12px 16px',
+          marginBottom: '16px',
+          borderRadius: '12px',
+          backgroundColor: '#fef2f2',
+          border: '1px solid #fecaca',
+          color: '#991b1b',
+          fontSize: '0.9rem'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <AlertCircle size={18} style={{ flexShrink: 0 }} />
+          <span>{loadError}</span>
+        </div>
+        <button
+          onClick={loadDashboardData}
+          disabled={loading || loadingSubjects}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '6px 12px',
+            borderRadius: '8px',
+            border: '1px solid #fca5a5',
+            backgroundColor: '#ffffff',
+            color: '#b91c1c',
+            fontWeight: 600,
+            cursor: 'pointer',
+            flexShrink: 0
+          }}
+        >
+          <RefreshCw size={14} />
+          <span>Coba Lagi</span>
+        </button>
+      </div>
+    );
+  };
 
   const dataCards = [
     { label: 'Total Siswa', value: summary?.totalSiswa || 0, icon: Users, color: '#3b82f6' },
@@ -340,6 +447,7 @@ const Dashboard = () => {
           )}
 
           {renderTodayAttendanceBanner()}
+          {renderLoadErrorBanner()}
 
           {/* Student Stats Cards */}
           <div className="stats-grid">
@@ -498,6 +606,7 @@ const Dashboard = () => {
           )}
 
           {renderTodayAttendanceBanner()}
+          {renderLoadErrorBanner()}
 
           <div className="stats-grid">
             {dataCards.map((card, index) => (

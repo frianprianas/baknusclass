@@ -27,6 +27,20 @@ public interface JawabanSiswaRepository extends JpaRepository<JawabanSiswa, Long
     long countBySoalEssay_UjianMapel_Guru_IdAndSkorFinalGuruIsNull(Long guruId);
     List<JawabanSiswa> findBySoalEssay_UjianMapel_Guru_Id(Long guruId);
 
+    @Query("SELECT " +
+           "COALESCE(SUM(CASE WHEN COALESCE(j.skorFinalGuru, j.skorAi, 0.0) >= 80 THEN 1 ELSE 0 END), 0), " +
+           "COALESCE(SUM(CASE WHEN COALESCE(j.skorFinalGuru, j.skorAi, 0.0) >= 60 AND COALESCE(j.skorFinalGuru, j.skorAi, 0.0) < 80 THEN 1 ELSE 0 END), 0), " +
+           "COALESCE(SUM(CASE WHEN COALESCE(j.skorFinalGuru, j.skorAi, 0.0) < 60 THEN 1 ELSE 0 END), 0) " +
+           "FROM JawabanSiswa j")
+    List<Object[]> countScoreDistributionAll();
+
+    @Query("SELECT " +
+           "COALESCE(SUM(CASE WHEN COALESCE(j.skorFinalGuru, j.skorAi, 0.0) >= 80 THEN 1 ELSE 0 END), 0), " +
+           "COALESCE(SUM(CASE WHEN COALESCE(j.skorFinalGuru, j.skorAi, 0.0) >= 60 AND COALESCE(j.skorFinalGuru, j.skorAi, 0.0) < 80 THEN 1 ELSE 0 END), 0), " +
+           "COALESCE(SUM(CASE WHEN COALESCE(j.skorFinalGuru, j.skorAi, 0.0) < 60 THEN 1 ELSE 0 END), 0) " +
+           "FROM JawabanSiswa j WHERE j.soalEssay.ujianMapel.guru.id = :guruId")
+    List<Object[]> countScoreDistributionByGuruId(@Param("guruId") Long guruId);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Transactional
     @Query(value = "DELETE FROM tb_jawaban_siswa WHERE soal_id = :soalEssayId", nativeQuery = true)
