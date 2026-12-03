@@ -222,8 +222,10 @@ const StudentMaterials = () => {
         // For Office Docs, use our new internal Collabora endpoint from BaknusClass backend
         if (/\.(docx|doc|pptx|ppt|xlsx|xls)$/i.test(materi.fileName)) {
             try {
-                // We useaxios with the existing headers if they exist, or just fetch
-                const response = await fetch(`/api/materi/view/collabora/${fileId}`);
+                const token = localStorage.getItem('token');
+                const response = await fetch(`/api/materi/view/collabora/${fileId}`, {
+                    headers: token ? { Authorization: `Bearer ${token}` } : {}
+                });
                 if (response.ok) {
                     const data = await response.json();
                     if (data.url) {

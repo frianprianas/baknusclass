@@ -156,8 +156,8 @@ public class MateriService {
                 .filter(m -> m.getDriveLink() != null && m.getDriveLink().endsWith("/" + driveFileId))
                 .findFirst();
 
-        if (materiOpt.isEmpty()) {
-            log.warn("Security alert: Attempt to download unauthorized drive file ID: {}", driveFileId);
+        if (materiOpt.isEmpty() || Boolean.FALSE.equals(materiOpt.get().getIsPublic())) {
+            log.warn("Security alert: Attempt to download unauthorized/private drive file ID: {}", driveFileId);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 

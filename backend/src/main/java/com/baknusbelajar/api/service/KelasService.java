@@ -12,8 +12,10 @@ import com.baknusbelajar.api.repository.SiswaRepository;
 import com.baknusbelajar.api.repository.UjianMapelRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -40,14 +42,12 @@ public class KelasService {
 
     @Transactional
     public KelasDTO createKelas(KelasDTO dto) {
-        Jurusan jurusan = null;
-        if (dto.getJurusanId() != null) {
-            jurusan = jurusanRepository.findById(dto.getJurusanId()).orElse(null);
+        if (dto.getJurusanId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Jurusan wajib dipilih");
         }
-        if (jurusan == null) {
-            jurusan = jurusanRepository.findAll().stream().findFirst()
-                    .orElseThrow(() -> new RuntimeException("Jurusan tidak ditemukan"));
-        }
+        Jurusan jurusan = jurusanRepository.findById(dto.getJurusanId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Jurusan tidak ditemukan (ID: " + dto.getJurusanId() + ")"));
 
         Kelas entity = new Kelas();
         entity.setTingkat(dto.getTingkat() != null ? dto.getTingkat().trim() : "X");
@@ -60,18 +60,18 @@ public class KelasService {
     @Transactional
     public KelasDTO updateKelas(Long id, KelasDTO dto) {
         Kelas entity = kelasRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Kelas tidak ditemukan (ID: " + id + ")"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kelas tidak ditemukan (ID: " + id + ")"));
 
-        Jurusan jurusan = null;
+        Jurusan jurusan;
         if (dto.getJurusanId() != null) {
-            jurusan = jurusanRepository.findById(dto.getJurusanId()).orElse(null);
-        }
-        if (jurusan == null) {
+            jurusan = jurusanRepository.findById(dto.getJurusanId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Jurusan tidak ditemukan (ID: " + dto.getJurusanId() + ")"));
+        } else {
             jurusan = entity.getJurusan();
-        }
-        if (jurusan == null) {
-            jurusan = jurusanRepository.findAll().stream().findFirst()
-                    .orElseThrow(() -> new RuntimeException("Jurusan tidak ditemukan"));
+            if (jurusan == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Jurusan wajib dipilih");
+            }
         }
 
         if (dto.getTingkat() != null && !dto.getTingkat().trim().isEmpty()) {
@@ -103,9 +103,9 @@ public class KelasService {
             guruMapelRepository.delete(gm);
         }
 
-        // 3. Lepaskan dari ujian yang memakai kelas ini jika ada
+        // 3. Lepaskan dari ujian yang memakai kelas ini saja (tanpa findAll)
         try {
-            ujianMapelRepository.findAll().forEach(u -> {
+            ujianMapelRepository.findByKelasId(id).forEach(u -> {
                 if (u.getKelasList() != null && u.getKelasList().removeIf(k -> k.getId().equals(id))) {
                     ujianMapelRepository.save(u);
                 }

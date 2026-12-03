@@ -42,6 +42,10 @@ public class Materi {
     @Column(name = "uploaded_at")
     private LocalDateTime uploadedAt;
 
+    @Column(name = "is_public")
+    @Builder.Default
+    private Boolean isPublic = true;
+
     @PrePersist
     protected void onCreate() {
         uploadedAt = LocalDateTime.now();

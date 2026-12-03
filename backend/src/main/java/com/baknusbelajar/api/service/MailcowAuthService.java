@@ -1,6 +1,7 @@
 package com.baknusbelajar.api.service;
 
 import com.baknusbelajar.api.dto.auth.MailcowUserDTO;
+import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
 import jakarta.mail.Store;
@@ -126,16 +127,31 @@ public class MailcowAuthService {
         props.put("mail.imap.port", "143");
         props.put("mail.imap.starttls.enable", "true");
         props.put("mail.imap.ssl.trust", "*");
-        props.put("mail.imap.connectiontimeout", "3000");
-        props.put("mail.imap.timeout", "3000");
+        props.put("mail.imap.connectiontimeout", "10000");
+        props.put("mail.imap.timeout", "10000");
 
         Session session = Session.getInstance(props);
-        try (Store store = session.getStore("imap")) {
-            store.connect(imapHost, email, password);
-            return true;
-        } catch (MessagingException e) {
-            log.warn("IMAP login failed for user: {}", email);
-            return false;
+        MessagingException lastConnectionError = null;
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            try (Store store = session.getStore("imap")) {
+                store.connect(imapHost, email, password);
+                return true;
+            } catch (AuthenticationFailedException e) {
+                log.warn("IMAP invalid credentials for user: {}", email);
+                return false;
+            } catch (MessagingException e) {
+                lastConnectionError = e;
+                log.warn("IMAP connection/timeout error (attempt {}/2) for user {}: {}", attempt, email, e.getMessage());
+                if (attempt < 2) {
+                    try {
+                        Thread.sleep(400);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
         }
+        throw new RuntimeException("Server email sedang sibuk atau lambat merespons. Silakan coba login kembali.", lastConnectionError);
     }
 }

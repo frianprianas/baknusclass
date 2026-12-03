@@ -16,6 +16,9 @@ public interface UjianMapelRepository extends JpaRepository<UjianMapel, Long> {
 
     long countByGuruIdAndEventUjian_StatusAktifTrue(Long guruId);
 
+    @org.springframework.data.jpa.repository.Query("SELECT DISTINCT u FROM UjianMapel u JOIN u.kelasList k WHERE k.id = :kelasId")
+    List<UjianMapel> findByKelasId(@org.springframework.data.repository.query.Param("kelasId") Long kelasId);
+
     @org.springframework.data.jpa.repository.Query("SELECT u FROM UjianMapel u WHERE u.eventUjian.id = :eventId AND (" +
            "EXISTS (SELECT 1 FROM u.kelasList k WHERE k.id = (SELECT s.kelas.id FROM com.baknusbelajar.api.entity.Siswa s WHERE s.id = :siswaId)) OR " +
            "(u.kelasList IS EMPTY AND (" +

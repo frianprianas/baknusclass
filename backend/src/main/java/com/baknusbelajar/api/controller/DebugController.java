@@ -3,6 +3,8 @@ package com.baknusbelajar.api.controller;
 import com.baknusbelajar.api.service.GeminiService;
 import com.baknusbelajar.api.service.FallbackAiService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Profile;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -12,6 +14,8 @@ import reactor.core.publisher.Mono;
 import java.util.Map;
 
 @RestController
+@Profile("!prod")
+@PreAuthorize("hasRole('ADMIN')")
 @RequestMapping("/api/debug")
 @RequiredArgsConstructor
 public class DebugController {

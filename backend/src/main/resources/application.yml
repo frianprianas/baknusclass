@@ -85,6 +85,6 @@ logging:
     com.baknusbelajar.api.service: DEBUG
 aivene:
   api:
-    key: ${AIVENE_API_KEY:isk-osSJSB8LQ4ytRuRkKMX1B3Vj1dUoJBubnpcpTR0m}
+    key: ${AIVENE_API_KEY:}
     url: ${AIVENE_API_URL:https://api.aivene.com/v1/chat/completions}
   model: ${AIVENE_MODEL:gemini-2.5-flash}
