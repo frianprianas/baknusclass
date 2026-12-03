@@ -383,19 +383,32 @@ public class UjianMapelController {
     }
 
 
+    @GetMapping("/{id}/export-dates")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TU', 'GURU')")
+    public ResponseEntity<?> getExportAvailableDates(
+            @PathVariable Long id,
+            Authentication authentication) {
+        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
+        return ResponseEntity.ok(ujianMapelService.getAvailableExportDates(id, userDetails.getId(), userDetails.getAuthorities()));
+    }
+
     @GetMapping("/{id}/export-peserta-excel")
     @PreAuthorize("hasAnyRole('ADMIN', 'TU', 'GURU')")
     public ResponseEntity<byte[]> exportPesertaExcel(
             @PathVariable Long id,
+            @RequestParam(value = "tanggal", required = false) String tanggal,
             Authentication authentication) {
         CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
-        byte[] excelBytes = ujianMapelService.exportPesertaExcel(id, userDetails.getId(), userDetails.getAuthorities());
+        byte[] excelBytes = ujianMapelService.exportPesertaExcel(id, userDetails.getId(), userDetails.getAuthorities(), tanggal);
 
         UjianMapelDTO ujian = ujianMapelService.getUjianById(id);
         String cleanMapel = (ujian != null && ujian.getNamaMapel() != null)
                 ? ujian.getNamaMapel().replaceAll("[^a-zA-Z0-9_-]", "_")
                 : "Mapel";
-        String fileName = "Rekap_Ujian_" + cleanMapel + "_" + java.time.LocalDate.now() + ".xlsx";
+        String dateSuffix = (tanggal != null && !tanggal.isBlank() && !"ALL".equalsIgnoreCase(tanggal.trim()))
+                ? tanggal.trim()
+                : java.time.LocalDate.now().toString();
+        String fileName = "Rekap_Ujian_" + cleanMapel + "_" + dateSuffix + ".xlsx";
 
         return ResponseEntity.ok()
                 .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"")

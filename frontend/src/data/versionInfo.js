@@ -1,7 +1,17 @@
-export const APP_VERSION = '1.0';
+export const APP_VERSION = '1.1';
 export const APP_RELEASE_DATE = '3 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.1',
+    type: 'Minor',
+    date: '3 Desember 2026',
+    title: 'Modal Pilihan Tanggal Saat Download Hasil Ujian',
+    changes: [
+      'Menambahkan modal pilihan tanggal sebelum mengunduh rekap Excel hasil ujian di Manajemen Ujian maupun Koreksi & Nilai.',
+      'Guru/Admin dapat memilih hasil ujian pada tanggal sekarang, tanggal lain yang memiliki riwayat siswa ujian, atau semua tanggal.'
+    ]
+  },
   {
     version: '1.0',
     type: 'Major',

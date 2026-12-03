@@ -1142,11 +1142,10 @@ public class UjianMapelService {
         return mapToDTO(entity, true);
     }
 
-    public byte[] exportPesertaExcel(Long ujianId, Long currentUserId, Collection<? extends GrantedAuthority> authorities) {
+    private List<ExamPesertaDTO> getAuthorizedStudentPeserta(Long ujianId, Long currentUserId, Collection<? extends GrantedAuthority> authorities) {
         UjianMapel ujian = ujianMapelRepository.findById(ujianId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ujian tidak ditemukan (ID: " + ujianId + ")"));
 
-        // 1. Otorisasi: ADMIN, TU, atau CO_ADMIN boleh unduh semua ujian
         boolean isAdminOrTu = authorities != null && authorities.stream().anyMatch(a ->
                 "ROLE_ADMIN".equals(a.getAuthority()) ||
                 "ROLE_TU".equals(a.getAuthority()) ||
@@ -1165,7 +1164,6 @@ public class UjianMapelService {
             }
         }
 
-        // 2. Ambil seluruh data peserta (SUDAH, SEDANG, BELUM), kecualikan akun GURU/ADMIN/TU yang sekadar uji coba soal
         List<ExamPesertaDTO> rawPesertaList = getPesertaUjian(ujianId, null, null);
         java.util.Set<Long> nonStudentIds = new java.util.HashSet<>();
         List<Long> allSiswaIds = rawPesertaList.stream()
@@ -1183,9 +1181,62 @@ public class UjianMapelService {
                 }
             }
         }
-        List<ExamPesertaDTO> pesertaList = rawPesertaList.stream()
+        return rawPesertaList.stream()
                 .filter(p -> p.getSiswaId() == null || !nonStudentIds.contains(p.getSiswaId()))
                 .collect(Collectors.toList());
+    }
+
+    public Map<String, Object> getAvailableExportDates(Long ujianId, Long currentUserId, Collection<? extends GrantedAuthority> authorities) {
+        List<ExamPesertaDTO> pesertaList = getAuthorizedStudentPeserta(ujianId, currentUserId, authorities);
+        Map<java.time.LocalDate, Long> countsByDate = new java.util.TreeMap<>(java.util.Comparator.reverseOrder());
+
+        for (ExamPesertaDTO p : pesertaList) {
+            java.time.LocalDateTime refTime = p.getWaktuSelesai() != null ? p.getWaktuSelesai() : p.getWaktuMulai();
+            if (refTime != null) {
+                countsByDate.merge(refTime.toLocalDate(), 1L, Long::sum);
+            }
+        }
+
+        List<Map<String, Object>> dates = countsByDate.entrySet().stream()
+                .map(e -> {
+                    Map<String, Object> item = new java.util.HashMap<>();
+                    item.put("date", e.getKey().toString());
+                    item.put("count", e.getValue());
+                    return item;
+                })
+                .collect(Collectors.toList());
+
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("today", java.time.LocalDate.now().toString());
+        result.put("dates", dates);
+        return result;
+    }
+
+    public byte[] exportPesertaExcel(Long ujianId, Long currentUserId, Collection<? extends GrantedAuthority> authorities) {
+        return exportPesertaExcel(ujianId, currentUserId, authorities, null);
+    }
+
+    public byte[] exportPesertaExcel(Long ujianId, Long currentUserId, Collection<? extends GrantedAuthority> authorities, String tanggal) {
+        UjianMapel ujian = ujianMapelRepository.findById(ujianId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ujian tidak ditemukan (ID: " + ujianId + ")"));
+
+        // 1 & 2. Otorisasi dan ambil seluruh data peserta (kecualikan akun GURU/ADMIN/TU)
+        List<ExamPesertaDTO> pesertaList = getAuthorizedStudentPeserta(ujianId, currentUserId, authorities);
+
+        if (tanggal != null && !tanggal.isBlank() && !"ALL".equalsIgnoreCase(tanggal.trim())) {
+            java.time.LocalDate filterDate;
+            try {
+                filterDate = java.time.LocalDate.parse(tanggal.trim());
+            } catch (Exception e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Format tanggal tidak valid (gunakan YYYY-MM-DD)");
+            }
+            pesertaList = pesertaList.stream()
+                    .filter(p -> {
+                        java.time.LocalDateTime refTime = p.getWaktuSelesai() != null ? p.getWaktuSelesai() : p.getWaktuMulai();
+                        return refTime != null && refTime.toLocalDate().equals(filterDate);
+                    })
+                    .collect(Collectors.toList());
+        }
 
         // Urutkan berdasarkan: Kelas ASC, Nama Siswa ASC
         pesertaList.sort((a, b) -> {

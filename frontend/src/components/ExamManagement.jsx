@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
+import ExportDateModal from './ExportDateModal';
 import {
     Sparkles,
     Calendar,
@@ -249,6 +250,7 @@ const ExamManagement = () => {
     const [editMode, setEditMode] = useState(false);
     const [userRole, setUserRole] = useState('');
     const [downloadingExamId, setDownloadingExamId] = useState(null);
+    const [exportModalExam, setExportModalExam] = useState(null);
 
     // Form States
     const [eventForm, setEventForm] = useState({
@@ -1198,19 +1200,20 @@ const ExamManagement = () => {
     };
 
     
-    const handleExportPesertaExcel = async (exam) => {
+    const handleExportPesertaExcel = async (exam, selectedDate = null) => {
         if (!exam || !exam.id) return;
         setDownloadingExamId(exam.id);
         try {
             const token = localStorage.getItem('token');
-            const response = await axios.get(`/api/exam/ujian-mapel/${exam.id}/export-peserta-excel`, {
+            const query = selectedDate && selectedDate !== 'ALL' ? `?tanggal=${encodeURIComponent(selectedDate)}` : '';
+            const response = await axios.get(`/api/exam/ujian-mapel/${exam.id}/export-peserta-excel${query}`, {
                 headers: { Authorization: `Bearer ${token}` },
                 responseType: 'blob'
             });
 
             const cleanMapel = (exam.namaMapel || 'Mapel').replace(/[^a-zA-Z0-9_-]/g, '_');
-            const nowStr = new Date().toISOString().split('T')[0];
-            const fileName = `Rekap_Ujian_${cleanMapel}_${nowStr}.xlsx`;
+            const dateStr = selectedDate && selectedDate !== 'ALL' ? selectedDate : new Date().toISOString().split('T')[0];
+            const fileName = `Rekap_Ujian_${cleanMapel}_${dateStr}.xlsx`;
 
             const blob = new Blob([response.data], {
                 type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -1223,6 +1226,7 @@ const ExamManagement = () => {
             link.click();
             document.body.removeChild(link);
             window.URL.revokeObjectURL(url);
+            setExportModalExam(null);
         } catch (err) {
             console.error('Export Excel error:', err);
             let msg = 'Gagal mengunduh rekap ujian.';
@@ -2147,7 +2151,7 @@ const ExamManagement = () => {
                             )}
                             <button
                                 type="button"
-                                onClick={() => handleExportPesertaExcel(selectedPesertaExam)}
+                                onClick={() => setExportModalExam(selectedPesertaExam)}
                                 disabled={downloadingExamId === selectedPesertaExam.id}
                                 style={{
                                     padding: '8px 14px',
@@ -7309,7 +7313,7 @@ const ExamManagement = () => {
                                                                             gap: '4px',
                                                                             fontWeight: 700
                                                                         }}
-                                                                        onClick={() => handleExportPesertaExcel(exam)}
+                                                                        onClick={() => setExportModalExam(exam)}
                                                                         disabled={downloadingExamId === exam.id}
                                                                         title="Unduh rekap file Excel data seluruh siswa (yang sudah dan belum menyelesaikan ujian ini)"
                                                                     >
@@ -8426,6 +8430,13 @@ const ExamManagement = () => {
                 color: #94a3b8;
             }
 `}</style >
+            <ExportDateModal
+                isOpen={Boolean(exportModalExam)}
+                exam={exportModalExam}
+                onClose={() => setExportModalExam(null)}
+                onConfirm={handleExportPesertaExcel}
+                downloading={Boolean(exportModalExam && downloadingExamId === exportModalExam.id)}
+            />
         </>
     );
 };

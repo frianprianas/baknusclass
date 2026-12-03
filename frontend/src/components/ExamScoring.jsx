@@ -5,6 +5,7 @@ import {
     ArrowLeft, CloudUpload, ShieldCheck, BarChart2, X, Activity, Brush, RefreshCw, RotateCcw
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
+import ExportDateModal from './ExportDateModal';
 
 const ExamScoring = () => {
     const [events, setEvents] = useState([]);
@@ -22,6 +23,8 @@ const ExamScoring = () => {
     const [selectedStudent, setSelectedStudent] = useState(null);
     const [showAiModal, setShowAiModal] = useState(false);
     const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
+    const [showExportDateModal, setShowExportDateModal] = useState(false);
+    const [exportingExcel, setExportingExcel] = useState(false);
     const [studentStatusFilter, setStudentStatusFilter] = useState('ALL'); // 'ALL' | 'SUDAH' | 'SEDANG' | 'BELUM'
 
     const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -748,19 +751,21 @@ const ExamScoring = () => {
     };
 
 
-    const exportToExcel = async () => {
+    const exportToExcel = async (selectedDate = null) => {
         if (!selectedExam) return;
+        setExportingExcel(true);
 
         // Coba unduh file .xlsx resmi dari backend terlebih dahulu
         try {
-            const resp = await axios.get(`/api/exam/ujian-mapel/${selectedExam.id}/export-peserta-excel`, {
+            const query = selectedDate && selectedDate !== 'ALL' ? `?tanggal=${encodeURIComponent(selectedDate)}` : '';
+            const resp = await axios.get(`/api/exam/ujian-mapel/${selectedExam.id}/export-peserta-excel${query}`, {
                 headers,
                 responseType: 'blob'
             });
 
             const cleanMapel = (selectedExam.namaMapel || 'Mapel').replace(/[^a-zA-Z0-9_-]/g, '_');
-            const nowStr = new Date().toISOString().split('T')[0];
-            const fileName = `Rekap_Ujian_${cleanMapel}_${nowStr}.xlsx`;
+            const dateStr = selectedDate && selectedDate !== 'ALL' ? selectedDate : new Date().toISOString().split('T')[0];
+            const fileName = `Rekap_Ujian_${cleanMapel}_${dateStr}.xlsx`;
 
             const blob = new Blob([resp.data], {
                 type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -773,9 +778,13 @@ const ExamScoring = () => {
             link.click();
             document.body.removeChild(link);
             window.URL.revokeObjectURL(url);
+            setShowExportDateModal(false);
+            setExportingExcel(false);
             return;
         } catch (backendErr) {
             console.warn('Backend excel export failed, fallback to client generation: ', backendErr);
+            setExportingExcel(false);
+            setShowExportDateModal(false);
         }
 
         if (studentsData.length === 0) return;
@@ -1043,7 +1052,7 @@ const ExamScoring = () => {
                             <button className="btn-sync-drive" onClick={handleSyncToDrive} disabled={loadingSync}>
                                 <CloudUpload size={18} /> {loadingSync ? 'Syncing...' : 'Sync Essay ke Drive'}
                             </button>
-                            <button className="btn-export" onClick={exportToExcel}>
+                            <button className="btn-export" onClick={() => setShowExportDateModal(true)}>
                                 <FileDown size={18} /> Export Nilai (Excel)
                             </button>
                         </div>
@@ -1985,6 +1994,14 @@ const ExamScoring = () => {
                     </div>
                 </div>
             )}
+
+            <ExportDateModal
+                isOpen={showExportDateModal}
+                exam={selectedExam}
+                onClose={() => setShowExportDateModal(false)}
+                onConfirm={(ex, selectedDate) => exportToExcel(selectedDate)}
+                downloading={exportingExcel}
+            />
 
             <style>{`
             .ai-modal-overlay {

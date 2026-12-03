@@ -6,6 +6,13 @@ Aturan Versioning:
 
 ---
 
+## v1.1 (2026-12-03) — Minor Release
+**Modal Pilihan Tanggal Saat Download Hasil Ujian**
+- Menambahkan modal pilihan tanggal sebelum mengunduh rekap Excel hasil ujian di Manajemen Ujian serta Koreksi & Nilai.
+- Guru/Admin dapat memilih hasil ujian pada tanggal sekarang, tanggal lain (berdasarkan tanggal siswa mengerjakan ujian), atau semua tanggal.
+
+---
+
 ## v1.0 (2026-12-03) — Major Release
 **Rilis Stabilisasi, Keamanan & Performa CBT**
 - Keamanan: Proteksi endpoint `hard-sync` & `debug` (`ADMIN` only / non-prod), penghapusan API key AI ter-hardcode, dan kontrol akses materi (`isPublic` & autentikasi Collabora).
