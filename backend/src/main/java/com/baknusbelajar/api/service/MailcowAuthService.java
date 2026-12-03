@@ -11,6 +11,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,22 +38,38 @@ public class MailcowAuthService {
             return null;
         }
 
-        try {
-            MailcowUserDTO response = webClient.get()
-                    .uri(mailcowUrl + "/api/v1/get/mailbox/" + email)
-                    .header("X-API-Key", mailcowApiKey)
-                    .retrieve()
-                    .bodyToMono(MailcowUserDTO.class)
-                    .block();
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            try {
+                MailcowUserDTO response = webClient.get()
+                        .uri(mailcowUrl + "/api/v1/get/mailbox/" + email)
+                        .header("X-API-Key", mailcowApiKey)
+                        .retrieve()
+                        .bodyToMono(MailcowUserDTO.class)
+                        .timeout(Duration.ofSeconds(8))
+                        .block();
 
-            if (response != null) {
-                return response;
+                if (response != null) {
+                    return response;
+                }
+            } catch (Exception e) {
+                log.warn("Failed to fetch mailbox details from Mailcow API (attempt {}/2) for {}: {}", attempt, email, e.getMessage());
+                if (attempt < 2) {
+                    try {
+                        Thread.sleep(300);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
             }
-        } catch (Exception e) {
-            log.error("Failed to fetch mailbox details from Mailcow API for {}: {}", email, e.getMessage());
         }
 
-        return null;
+        // IMAP sudah berhasil memverifikasi password, tetapi API detail mailbox Mailcow gagal diakses
+        MailcowUserDTO fallback = new MailcowUserDTO();
+        fallback.setUsername(email);
+        fallback.setActive(1);
+        fallback.setTags(List.of());
+        return fallback;
     }
 
     public List<MailcowUserDTO> getAllMailboxes() {

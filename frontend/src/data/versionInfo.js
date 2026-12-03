@@ -1,7 +1,18 @@
-export const APP_VERSION = '1.1';
+export const APP_VERSION = '1.2';
 export const APP_RELEASE_DATE = '3 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.2',
+    type: 'Minor',
+    date: '3 Desember 2026',
+    title: 'Perbaikan Keandalan Login (Anti Gagal Klik Berulang)',
+    changes: [
+      'Pencocokan email login dibuat tidak sensitif huruf besar/kecil serta otomatis menghapus spasi berlebih.',
+      'Menambahkan fallback & retry saat mengambil detail akun dari Mailcow API setelah verifikasi IMAP berhasil agar tidak salah menampilkan pesan password salah.',
+      'Menambahkan auto-retry 1x pada halaman login saat terjadi gangguan koneksi sementara dan membedakan pesan error server sibuk dari error password salah.'
+    ]
+  },
   {
     version: '1.1',
     type: 'Minor',

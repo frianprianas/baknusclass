@@ -6,6 +6,14 @@ Aturan Versioning:
 
 ---
 
+## v1.2 (2026-12-03) — Minor Release
+**Perbaikan Keandalan Login (Anti Gagal Klik Berulang)**
+- Pencocokan email login dibuat case-insensitive serta otomatis trim spasi di backend & frontend.
+- Menambahkan timeout, retry, dan fallback pada pengambilan detail mailbox Mailcow setelah IMAP berhasil agar tidak salah melaporkan "Email atau Password Salah".
+- Menambahkan auto-retry 1x pada `Login.jsx` untuk error jaringan/5xx sementara.
+
+---
+
 ## v1.1 (2026-12-03) — Minor Release
 **Modal Pilihan Tanggal Saat Download Hasil Ujian**
 - Menambahkan modal pilihan tanggal sebelum mengunduh rekap Excel hasil ujian di Manajemen Ujian serta Koreksi & Nilai.

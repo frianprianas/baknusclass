@@ -37,11 +37,12 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
-        String email = request.getEmail();
-        String password = request.getPassword();
+        String rawEmail = request.getEmail() != null ? request.getEmail().trim() : "";
+        String email = rawEmail.toLowerCase();
+        String password = request.getPassword() != null ? request.getPassword() : "";
 
-        // 1. FAST PATH: Cek apakah user sudah terdaftar di database lokal dan password cocok dengan hash
-        Optional<Users> existingUserOpt = userRepository.findByEmail(email);
+        // 1. FAST PATH: Cek apakah user sudah terdaftar di database lokal (case-insensitive) dan password cocok dengan hash
+        Optional<Users> existingUserOpt = userRepository.findFirstByEmailIgnoreCaseOrderByIdAsc(email);
         if (existingUserOpt.isPresent()) {
             Users existingUser = existingUserOpt.get();
             if (!Boolean.TRUE.equals(existingUser.getIsActive())) {
@@ -58,11 +59,21 @@ public class AuthService {
         // 2. SLOW PATH: User baru pertama kali login ATAU password baru saja diubah di Mailcow
         MailcowUserDTO mailcowUser = mailcowAuthService.authenticateAndGetTags(email, password);
         if (mailcowUser == null) {
-            throw new BadCredentialsException("Invalid Email or Password");
+            throw new BadCredentialsException("Email atau Password Salah");
         }
 
         if (mailcowUser.getActive() == 0) {
             throw new BadCredentialsException("User account is disabled in Mailcow");
+        }
+
+        // Jika user sudah ada di DB dan API mailbox Mailcow sempat fallback (tags kosong & name null), pertahankan role & nama yang ada
+        boolean hasMailcowDetails = (mailcowUser.getName() != null && !mailcowUser.getName().isEmpty())
+                || (mailcowUser.getTags() != null && !mailcowUser.getTags().isEmpty());
+        if (existingUserOpt.isPresent() && !hasMailcowDetails) {
+            Users existingUser = existingUserOpt.get();
+            existingUser.setPasswordHash(passwordEncoder.encode(password));
+            Users saved = userRepository.save(existingUser);
+            return generateTokensForUser(saved);
         }
 
         // Determine role from latest Mailcow tags

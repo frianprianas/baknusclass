@@ -17,17 +17,32 @@ const Login = () => {
     setLoading(true);
     setError('');
 
-    // Auto-append domain if not present
-    let loginIdentifier = username;
+    // Trim, lowercase, and auto-append domain if not present
+    let loginIdentifier = username.trim().toLowerCase();
     if (!loginIdentifier.includes('@')) {
       loginIdentifier = loginIdentifier + '@smk.baktinusantara666.sch.id';
     }
 
-    try {
-      const response = await axios.post('/api/auth/login', {
+    const attemptLogin = () =>
+      axios.post('/api/auth/login', {
         email: loginIdentifier,
         password
       });
+
+    try {
+      let response;
+      try {
+        response = await attemptLogin();
+      } catch (firstErr) {
+        const status = firstErr?.response?.status;
+        if (!status || status >= 500) {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          response = await attemptLogin();
+        } else {
+          throw firstErr;
+        }
+      }
+
       const { token, role, name, profileId, email, kelasId, namaKelas, nisn, userId, isCoAdmin } = response.data;
       const userData = { role, name, profileId, email, kelasId, namaKelas, nisn, userId, isCoAdmin };
 
@@ -39,7 +54,14 @@ const Login = () => {
         navigate('/dashboard');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Login gagal. Periksa kembali username dan password.');
+      const status = err?.response?.status;
+      if (err?.response?.data?.message) {
+        setError(err.response.data.message);
+      } else if (!status || status >= 500) {
+        setError('Server sedang sibuk atau koneksi bermasalah. Silakan coba klik masuk lagi.');
+      } else {
+        setError('Login gagal. Periksa kembali username dan password.');
+      }
     } finally {
       setLoading(false);
     }
