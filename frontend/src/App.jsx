@@ -16,6 +16,7 @@ import StudentMaterials from './components/StudentMaterials'
 import ForumDiscussion from './components/ForumDiscussion'
 import DashboardLayout from './components/DashboardLayout'
 import SyncSiswa from './components/SyncSiswa'
+import AppVersion from './components/AppVersion'
 
 function App() {
   React.useEffect(() => {
@@ -45,6 +46,7 @@ function App() {
           <Route path="/forum" element={<ForumDiscussion />} />
           <Route path="/sync-siswa" element={<SyncSiswa />} />
             <Route path="/cek-akun" element={<CekAkun />} />
+          <Route path="/app-version" element={<AppVersion />} />
         </Route>
       </Routes>
     </Router>

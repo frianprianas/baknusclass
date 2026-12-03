@@ -1,0 +1,14 @@
+# Changelog BaknusClass
+
+Aturan Versioning:
+- **Minor (`1.1`, `1.2`, dst.)**: Penambahan fitur kecil, perbaikan bug, optimasi performa, atau peningkatan keamanan yang kompatibel.
+- **Major (`2.0`, `3.0`, dst.)**: Perubahan arsitektur besar, perombakan modul utama, atau perubahan besar yang memengaruhi alur kerja.
+
+---
+
+## v1.0 (2026-12-03) — Major Release
+**Rilis Stabilisasi, Keamanan & Performa CBT**
+- Keamanan: Proteksi endpoint `hard-sync` & `debug` (`ADMIN` only / non-prod), penghapusan API key AI ter-hardcode, dan kontrol akses materi (`isPublic` & autentikasi Collabora).
+- Performa: Optimasi query agregasi & cache 30 detik pada Dashboard, batch scoring PG, pembersihan sesi Redis lengkap saat `force-finish`, dan query terarah pada penghapusan kelas.
+- Keandalan & UX: Konfirmasi identitas akun siswa (NIS/NISN, Nama, Email, Kelas) saat login, retry otomatis pada login IMAP Mailcow & dashboard frontend, serta validasi wajib jurusan saat tambah/edit kelas.
+- Informasi Aplikasi: Penambahan menu **Versi Aplikasi** yang dapat diakses oleh seluruh pengguna (`Admin`, `TU`, `Guru`, `Siswa`).

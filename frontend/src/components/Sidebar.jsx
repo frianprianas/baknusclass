@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { BAKNUS_MAIL_URL } from '../config';
+import { APP_VERSION } from '../data/versionInfo';
 import {
   Home,
   BookOpen,
@@ -18,7 +19,8 @@ import {
   Sun,
   User,
   ExternalLink,
-  RefreshCw
+  RefreshCw,
+  Info
 } from 'lucide-react';
 
 const Sidebar = ({ activePage, setActivePage }) => {
@@ -101,6 +103,7 @@ const Sidebar = ({ activePage, setActivePage }) => {
     if (id === 'forum') navigate('/forum');
     if (id === 'sync_siswa') navigate('/sync-siswa');
     if (id === 'cek_akun') navigate('/cek-akun');
+    if (id === 'app-version') navigate('/app-version');
   };
 
   const toggleTheme = () => {
@@ -125,6 +128,7 @@ const Sidebar = ({ activePage, setActivePage }) => {
     { id: 'cek_akun', label: 'Cek Akun Siswa', icon: UserCheck, roles: ['ADMIN', 'TU'] },
     { id: 'security', label: 'Token & Keamanan', icon: ShieldCheck, roles: ['ADMIN', 'TU'] },
     { id: 'settings', label: 'Pengaturan', icon: Settings, roles: ['ADMIN'] },
+    { id: 'app-version', label: `Versi Aplikasi (v${APP_VERSION})`, icon: Info, roles: ['ADMIN', 'TU', 'GURU', 'SISWA'] },
   ];
 
   const handleLogout = () => {
