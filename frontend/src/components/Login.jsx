@@ -9,12 +9,14 @@ const Login = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState('Memproses...');
   const [error, setError] = useState('');
   const [pendingStudentAuth, setPendingStudentAuth] = useState(null);
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setLoadingMessage('Memproses...');
     setError('');
 
     // Trim, lowercase, and auto-append domain if not present
@@ -23,25 +25,42 @@ const Login = () => {
       loginIdentifier = loginIdentifier + '@smk.baktinusantara666.sch.id';
     }
 
-    const attemptLogin = () =>
-      axios.post('/api/auth/login', {
-        email: loginIdentifier,
-        password
-      });
+    const MAX_RETRY_WINDOW_MS = 15000;
+    const startTime = Date.now();
 
-    try {
-      let response;
-      try {
-        response = await attemptLogin();
-      } catch (firstErr) {
-        const status = firstErr?.response?.status;
-        if (!status || status >= 500) {
-          await new Promise((resolve) => setTimeout(resolve, 600));
-          response = await attemptLogin();
-        } else {
-          throw firstErr;
+    const loginWithLoadingRetry = async () => {
+      while (true) {
+        const elapsed = Date.now() - startTime;
+        const remaining = MAX_RETRY_WINDOW_MS - elapsed;
+        const requestTimeout = Math.max(4000, Math.min(8000, remaining > 0 ? remaining : 4000));
+
+        try {
+          return await axios.post(
+            '/api/auth/login',
+            { email: loginIdentifier, password },
+            { timeout: requestTimeout }
+          );
+        } catch (err) {
+          const status = err?.response?.status;
+          const isTransientError = !status || status >= 500;
+          if (!isTransientError) {
+            throw err;
+          }
+
+          const nowElapsed = Date.now() - startTime;
+          if (nowElapsed >= MAX_RETRY_WINDOW_MS) {
+            throw err;
+          }
+
+          setLoadingMessage('Menghubungkan ke server...');
+          const delayMs = Math.min(1500, MAX_RETRY_WINDOW_MS - nowElapsed);
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
         }
       }
+    };
+
+    try {
+      const response = await loginWithLoadingRetry();
 
       const { token, role, name, profileId, email, kelasId, namaKelas, nisn, userId, isCoAdmin } = response.data;
       const userData = { role, name, profileId, email, kelasId, namaKelas, nisn, userId, isCoAdmin };
@@ -64,6 +83,7 @@ const Login = () => {
       }
     } finally {
       setLoading(false);
+      setLoadingMessage('Memproses...');
     }
   };
 
@@ -151,7 +171,7 @@ const Login = () => {
               {loading ? (
                 <>
                   <Loader2 className="animate-spin" size={20} />
-                  <span>Memproses...</span>
+                  <span>{loadingMessage}</span>
                 </>
               ) : (
                 <>

@@ -6,6 +6,12 @@ Aturan Versioning:
 
 ---
 
+## v1.3 (2026-12-03) — Minor Release
+**Perpanjangan Retry Login 15 Detik dengan Animasi Loading**
+- Menahan animasi loading dan melakukan retry otomatis hingga 15 detik di `Login.jsx` ketika terjadi error koneksi/5xx sementara, sebelum menampilkan pesan server sibuk.
+
+---
+
 ## v1.2 (2026-12-03) — Minor Release
 **Perbaikan Keandalan Login (Anti Gagal Klik Berulang)**
 - Pencocokan email login dibuat case-insensitive serta otomatis trim spasi di backend & frontend.

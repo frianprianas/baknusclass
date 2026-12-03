@@ -1,7 +1,16 @@
-export const APP_VERSION = '1.2';
+export const APP_VERSION = '1.3';
 export const APP_RELEASE_DATE = '3 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.3',
+    type: 'Minor',
+    date: '3 Desember 2026',
+    title: 'Perpanjangan Retry Login 15 Detik dengan Animasi Loading',
+    changes: [
+      'Menahan animasi loading dan mencoba ulang koneksi login secara otomatis hingga 15 detik saat server sedang sibuk atau jaringan lambat sebelum menampilkan pesan error.'
+    ]
+  },
   {
     version: '1.2',
     type: 'Minor',
