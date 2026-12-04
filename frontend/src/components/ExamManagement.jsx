@@ -3,9 +3,10 @@ import { createPortal } from 'react-dom';
 import axios from 'axios';
 import ExportDateModal from './ExportDateModal';
 
-const fetchWithRetry = async (fn, retries = 2, delayMs = 700) => {
+const fetchWithRetry = async (fn, maxWaitMs = 20000, intervalMs = 1500) => {
+    const startTime = Date.now();
     let lastErr;
-    for (let attempt = 0; attempt <= retries; attempt++) {
+    while (true) {
         try {
             return await fn();
         } catch (err) {
@@ -14,12 +15,14 @@ const fetchWithRetry = async (fn, retries = 2, delayMs = 700) => {
             if (status && status >= 400 && status < 500) {
                 throw err;
             }
-            if (attempt < retries) {
-                await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+            const elapsed = Date.now() - startTime;
+            if (elapsed >= maxWaitMs) {
+                throw lastErr;
             }
+            const delay = Math.min(intervalMs, maxWaitMs - elapsed);
+            await new Promise((resolve) => setTimeout(resolve, delay));
         }
     }
-    throw lastErr;
 };
 import {
     Sparkles,
@@ -1162,7 +1165,7 @@ const ExamManagement = () => {
             await Promise.all([mapelPromise, examsPromise, masterPromise]);
         } catch (err) {
             console.error('Fetch error:', err);
-            setLoadError('Gagal memuat data Manajemen Ujian karena server sedang sibuk. Klik "Coba Lagi" untuk memuat ulang.');
+            setLoadError('Tidak dapat terhubung ke server setelah 20 detik. Klik "Coba Lagi" untuk memuat ulang.');
         } finally {
             setLoading(false);
         }
@@ -1188,6 +1191,7 @@ const ExamManagement = () => {
 
     const fetchExams = async (eventId) => {
         if (!eventId) return;
+        setLoadError('');
         const token = localStorage.getItem('token');
         try {
             const res = await fetchWithRetry(() => axios.get(`/api/exam/ujian-mapel/event/${eventId}`, {
@@ -1196,7 +1200,7 @@ const ExamManagement = () => {
             setExams(res.data || []);
         } catch (err) {
             console.error('Fetch exams error:', err);
-            setLoadError('Gagal memuat daftar ujian pada event terpilih. Klik "Coba Lagi" untuk memuat ulang.');
+            setLoadError('Tidak dapat terhubung ke server setelah 20 detik. Klik "Coba Lagi" untuk memuat ulang.');
         }
     };
 
@@ -1689,9 +1693,9 @@ const ExamManagement = () => {
                     ujianId: viewingQuestions.id
                 };
                 if (isEditing) {
-                    await fetchWithRetry(() => axios.put(`/api/exam/soal-essay/${editingQuestion.id}`, body, { headers }), 1, 700);
+                    await fetchWithRetry(() => axios.put(`/api/exam/soal-essay/${editingQuestion.id}`, body, { headers }), 20000, 1500);
                 } else {
-                    await fetchWithRetry(() => axios.post('/api/exam/soal-essay', body, { headers }), 1, 700);
+                    await fetchWithRetry(() => axios.post('/api/exam/soal-essay', body, { headers }), 20000, 1500);
                 }
             } else {
                 const rawBobot = questionFormPG.bobotNilai;
@@ -1745,9 +1749,9 @@ const ExamManagement = () => {
                     body.pilihanE = body.pilihanE || '-';
                 }
                 if (isEditing) {
-                    await fetchWithRetry(() => axios.put(`/api/exam/soal-pg/${editingQuestion.id}`, body, { headers }), 1, 700);
+                    await fetchWithRetry(() => axios.put(`/api/exam/soal-pg/${editingQuestion.id}`, body, { headers }), 20000, 1500);
                 } else {
-                    await fetchWithRetry(() => axios.post('/api/exam/soal-pg', body, { headers }), 1, 700);
+                    await fetchWithRetry(() => axios.post('/api/exam/soal-pg', body, { headers }), 20000, 1500);
                 }
             }
             resetQuestionForm();
@@ -7000,7 +7004,7 @@ const ExamManagement = () => {
                     </button>
                 </div>
 
-                {loadError && (
+                {!loading && loadError && (
                     <div style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -7037,7 +7041,10 @@ const ExamManagement = () => {
                 )}
 
                 {loading ? (
-                    <div className="loading-container">Memuat data...</div>
+                    <div className="loading-container" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px', padding: '48px 16px' }}>
+                        <RefreshCw size={28} className="animate-spin" style={{ color: '#2563eb' }} />
+                        <span style={{ fontWeight: 600, color: 'var(--text-secondary, #64748b)' }}>Memuat data Manajemen Ujian...</span>
+                    </div>
                 ) : activeTab === 'events' ? (
                     <div className="event-grid">
                         {events.map(event => (

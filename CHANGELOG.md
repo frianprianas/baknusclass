@@ -6,6 +6,12 @@ Aturan Versioning:
 
 ---
 
+## v1.5 (2026-12-04) — Minor Release
+**Animasi Loading & Auto-Retry 20 Detik di Manajemen Ujian**
+- Mengubah retry `ExamManagement.jsx` menjadi jendela percobaan otomatis selama 20 detik dengan animasi loading, dan baru menampilkan tombol **Coba Lagi** jika masih gagal setelah 20 detik.
+
+---
+
 ## v1.4 (2026-12-04) — Minor Release
 **Perbaikan Muat Data Manajemen Ujian & Edit Soal PG**
 - Menambahkan `@CacheEvict(value = "soalPGCache", allEntries = true)` dan `@Transactional` pada `SoalPGService.updateSoal()` agar hasil edit soal PG langsung tampil setelah disimpan.

@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.baknusbelajar</groupId>
 	<artifactId>api</artifactId>
-	<version>1.4.0</version>
+	<version>1.5.0</version>
 	<name>baknusbelajar-api</name>
 	<description>Backend application for BaknusBelajar</description>
 

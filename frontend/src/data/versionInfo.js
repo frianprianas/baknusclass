@@ -1,7 +1,16 @@
-export const APP_VERSION = '1.4';
+export const APP_VERSION = '1.5';
 export const APP_RELEASE_DATE = '4 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.5',
+    type: 'Minor',
+    date: '4 Desember 2026',
+    title: 'Animasi Loading & Auto-Retry 20 Detik di Manajemen Ujian',
+    changes: [
+      'Menampilkan animasi loading sambil mencoba ulang koneksi secara otomatis hingga 20 detik di Manajemen Ujian dan saat menyimpan soal sebelum menampilkan tombol Coba Lagi.'
+    ]
+  },
   {
     version: '1.4',
     type: 'Minor',
