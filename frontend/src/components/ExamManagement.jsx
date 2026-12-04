@@ -2,6 +2,25 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
 import ExportDateModal from './ExportDateModal';
+
+const fetchWithRetry = async (fn, retries = 2, delayMs = 700) => {
+    let lastErr;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+            return await fn();
+        } catch (err) {
+            lastErr = err;
+            const status = err?.response?.status;
+            if (status && status >= 400 && status < 500) {
+                throw err;
+            }
+            if (attempt < retries) {
+                await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+            }
+        }
+    }
+    throw lastErr;
+};
 import {
     Sparkles,
     Calendar,
@@ -251,6 +270,7 @@ const ExamManagement = () => {
     const [userRole, setUserRole] = useState('');
     const [downloadingExamId, setDownloadingExamId] = useState(null);
     const [exportModalExam, setExportModalExam] = useState(null);
+    const [loadError, setLoadError] = useState('');
 
     // Form States
     const [eventForm, setEventForm] = useState({
@@ -1107,42 +1127,42 @@ const ExamManagement = () => {
     const fetchData = async (role) => {
         const effectiveRole = role || userRole;
         setLoading(true);
+        setLoadError('');
         const token = localStorage.getItem('token');
         const headers = { Authorization: `Bearer ${token}` };
         try {
-            const res = await axios.get('/api/exam/event', { headers });
-            const eventData = res.data;
+            const res = await fetchWithRetry(() => axios.get('/api/exam/event', { headers }));
+            const eventData = res.data || [];
             setEvents(eventData);
 
-            try {
-                const mapelRes = await axios.get('/api/master/mapel', { headers });
-                setAllMapels(mapelRes.data || []);
-            } catch (e) {
-                console.error("Error fetching master mapels", e);
-            }
+            const mapelPromise = fetchWithRetry(() => axios.get('/api/master/mapel', { headers }))
+                .then((mapelRes) => setAllMapels(mapelRes.data || []))
+                .catch((e) => console.error("Error fetching master mapels", e));
 
-            // Auto-select first active event if nothing selected
-            if (eventData.length > 0 && !examForm.eventId) {
-                const activeEvent = eventData.find(e => e.statusAktif) || eventData[0];
-                setExamForm(prev => ({ ...prev, eventId: activeEvent.id }));
-                fetchExams(activeEvent.id);
-            }
+            const examsPromise = (eventData.length > 0 && !examForm.eventId)
+                ? (() => {
+                    const activeEvent = eventData.find(e => e.statusAktif) || eventData[0];
+                    setExamForm(prev => ({ ...prev, eventId: activeEvent.id }));
+                    return fetchExams(activeEvent.id);
+                })()
+                : Promise.resolve();
 
-            if (effectiveRole === 'ADMIN' || effectiveRole === 'TU' || JSON.parse(localStorage.getItem('user') || '{}').isCoAdmin) {
-                try {
-                    const usersRes = await axios.get('/api/users', { headers });
-                    // Filter only teachers to assign as proktor
-                    const guruUsers = usersRes.data.filter(u => u.role === 'GURU');
-                    setTeachers(guruUsers);
+            const isStaff = effectiveRole === 'ADMIN' || effectiveRole === 'TU' || JSON.parse(localStorage.getItem('user') || '{}').isCoAdmin;
+            const masterPromise = isStaff
+                ? Promise.all([
+                    fetchWithRetry(() => axios.get('/api/users', { headers }))
+                        .then((usersRes) => setTeachers((usersRes.data || []).filter(u => u.role === 'GURU')))
+                        .catch((e) => console.error("Error fetching teachers", e)),
+                    fetchWithRetry(() => axios.get('/api/master/kelas', { headers }))
+                        .then((kelasRes) => setKelasList(kelasRes.data || []))
+                        .catch((e) => console.error("Error fetching kelas", e))
+                ])
+                : Promise.resolve();
 
-                    const kelasRes = await axios.get('/api/master/kelas', { headers });
-                    setKelasList(kelasRes.data);
-                } catch (e) {
-                    console.error("Error fetching master data", e);
-                }
-            }
+            await Promise.all([mapelPromise, examsPromise, masterPromise]);
         } catch (err) {
             console.error('Fetch error:', err);
+            setLoadError('Gagal memuat data Manajemen Ujian karena server sedang sibuk. Klik "Coba Lagi" untuk memuat ulang.');
         } finally {
             setLoading(false);
         }
@@ -1158,8 +1178,8 @@ const ExamManagement = () => {
             const endpoint = (effectiveRole === 'ADMIN' || effectiveRole === 'TU' || user.isCoAdmin)
                 ? '/api/enrollment/guru-mapel'
                 : '/api/enrollment/guru-mapel/my';
-            const res = await axios.get(endpoint, { headers });
-            setMyAssignments(res.data);
+            const res = await fetchWithRetry(() => axios.get(endpoint, { headers }));
+            setMyAssignments(res.data || []);
         } catch (err) {
             console.error('Fetch assignments error:', err);
         }
@@ -1167,14 +1187,16 @@ const ExamManagement = () => {
 
 
     const fetchExams = async (eventId) => {
+        if (!eventId) return;
         const token = localStorage.getItem('token');
         try {
-            const res = await axios.get(`/api/exam/ujian-mapel/event/${eventId}`, {
+            const res = await fetchWithRetry(() => axios.get(`/api/exam/ujian-mapel/event/${eventId}`, {
                 headers: { Authorization: `Bearer ${token}` }
-            });
-            setExams(res.data);
+            }));
+            setExams(res.data || []);
         } catch (err) {
             console.error('Fetch exams error:', err);
+            setLoadError('Gagal memuat daftar ujian pada event terpilih. Klik "Coba Lagi" untuk memuat ulang.');
         }
     };
 
@@ -1639,13 +1661,14 @@ const ExamManagement = () => {
         const headers = { Authorization: `Bearer ${token}` };
         try {
             const [essayRes, pgRes] = await Promise.all([
-                axios.get(`/api/exam/soal-essay/ujian/${exam.id}`, { headers }),
-                axios.get(`/api/exam/soal-pg/ujian/${exam.id}`, { headers })
+                fetchWithRetry(() => axios.get(`/api/exam/soal-essay/ujian/${exam.id}`, { headers })),
+                fetchWithRetry(() => axios.get(`/api/exam/soal-pg/ujian/${exam.id}`, { headers }))
             ]);
-            setQuestions(essayRes.data);
-            setQuestionsPG(pgRes.data);
+            setQuestions(essayRes.data || []);
+            setQuestionsPG(pgRes.data || []);
         } catch (err) {
             console.error(err);
+            alert('Gagal memuat daftar soal karena server sedang sibuk. Silakan coba lagi.');
         }
     };
 
@@ -1666,9 +1689,9 @@ const ExamManagement = () => {
                     ujianId: viewingQuestions.id
                 };
                 if (isEditing) {
-                    await axios.put(`/api/exam/soal-essay/${editingQuestion.id}`, body, { headers });
+                    await fetchWithRetry(() => axios.put(`/api/exam/soal-essay/${editingQuestion.id}`, body, { headers }), 1, 700);
                 } else {
-                    await axios.post('/api/exam/soal-essay', body, { headers });
+                    await fetchWithRetry(() => axios.post('/api/exam/soal-essay', body, { headers }), 1, 700);
                 }
             } else {
                 const rawBobot = questionFormPG.bobotNilai;
@@ -1722,9 +1745,9 @@ const ExamManagement = () => {
                     body.pilihanE = body.pilihanE || '-';
                 }
                 if (isEditing) {
-                    await axios.put(`/api/exam/soal-pg/${editingQuestion.id}`, body, { headers });
+                    await fetchWithRetry(() => axios.put(`/api/exam/soal-pg/${editingQuestion.id}`, body, { headers }), 1, 700);
                 } else {
-                    await axios.post('/api/exam/soal-pg', body, { headers });
+                    await fetchWithRetry(() => axios.post('/api/exam/soal-pg', body, { headers }), 1, 700);
                 }
             }
             resetQuestionForm();
@@ -6976,6 +6999,42 @@ const ExamManagement = () => {
                         <span>Input Soal & Jadwal</span>
                     </button>
                 </div>
+
+                {loadError && (
+                    <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                        padding: '12px 16px',
+                        marginBottom: '16px',
+                        borderRadius: '12px',
+                        backgroundColor: '#fef2f2',
+                        border: '1px solid #fecaca',
+                        color: '#991b1b',
+                        fontSize: '0.9rem'
+                    }}>
+                        <span>{loadError}</span>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                fetchData(userRole);
+                                fetchMyAssignments(userRole);
+                            }}
+                            style={{
+                                padding: '6px 14px',
+                                borderRadius: '8px',
+                                border: '1px solid #fca5a5',
+                                backgroundColor: '#ffffff',
+                                color: '#b91c1c',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                            }}
+                        >
+                            Coba Lagi
+                        </button>
+                    </div>
+                )}
 
                 {loading ? (
                     <div className="loading-container">Memuat data...</div>

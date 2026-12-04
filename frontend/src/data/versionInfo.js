@@ -1,7 +1,17 @@
-export const APP_VERSION = '1.3';
-export const APP_RELEASE_DATE = '3 Desember 2026';
+export const APP_VERSION = '1.4';
+export const APP_RELEASE_DATE = '4 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.4',
+    type: 'Minor',
+    date: '4 Desember 2026',
+    title: 'Perbaikan Muat Data Manajemen Ujian & Edit Soal PG',
+    changes: [
+      'Menambahkan @CacheEvict dan @Transactional pada updateSoal PG agar perubahan edit soal langsung tampil (tidak tertutup cache lama).',
+      'Menambahkan auto-retry dan banner Coba Lagi pada halaman Manajemen Ujian serta saat memuat/menyimpan soal.'
+    ]
+  },
   {
     version: '1.3',
     type: 'Minor',

@@ -212,10 +212,16 @@ public class SoalPGService {
         validateKunciPGKompleks(entity.getTipeSoal(), entity.getKunciJawaban());
 
         SoalPG saved = soalPGRepository.save(entity);
-        jawabanPGService.reevaluateAllJawabanForSoal(saved);
+        try {
+            jawabanPGService.reevaluateAllJawabanForSoal(saved);
+        } catch (Exception ex) {
+            log.warn("[SoalPGService] Reevaluate jawaban PG gagal setelah update soal ID {}: {}", saved.getId(), ex.getMessage());
+        }
         return mapToDTO(saved);
     }
 
+    @CacheEvict(value = "soalPGCache", allEntries = true)
+    @Transactional
     public SoalPGDTO updateSoal(Long id, SoalPGDTO dto) {
         SoalPG entity = soalPGRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Soal not found"));
@@ -271,7 +277,11 @@ public class SoalPGService {
             }
         });
 
-        jawabanPGService.reevaluateAllJawabanForSoal(saved);
+        try {
+            jawabanPGService.reevaluateAllJawabanForSoal(saved);
+        } catch (Exception ex) {
+            log.warn("[SoalPGService] Reevaluate jawaban PG gagal setelah update soal ID {}: {}", saved.getId(), ex.getMessage());
+        }
 
         return mapToDTO(saved);
     }

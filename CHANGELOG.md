@@ -6,6 +6,13 @@ Aturan Versioning:
 
 ---
 
+## v1.4 (2026-12-04) — Minor Release
+**Perbaikan Muat Data Manajemen Ujian & Edit Soal PG**
+- Menambahkan `@CacheEvict(value = "soalPGCache", allEntries = true)` dan `@Transactional` pada `SoalPGService.updateSoal()` agar hasil edit soal PG langsung tampil setelah disimpan.
+- Menambahkan `fetchWithRetry` dan banner error + tombol **Coba Lagi** di `ExamManagement.jsx` untuk pemuatan data awal, daftar soal, dan penyimpanan edit soal.
+
+---
+
 ## v1.3 (2026-12-03) — Minor Release
 **Perpanjangan Retry Login 15 Detik dengan Animasi Loading**
 - Menahan animasi loading dan melakukan retry otomatis hingga 15 detik di `Login.jsx` ketika terjadi error koneksi/5xx sementara, sebelum menampilkan pesan server sibuk.
