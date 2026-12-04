@@ -1,7 +1,18 @@
-export const APP_VERSION = '1.6';
+export const APP_VERSION = '1.7';
 export const APP_RELEASE_DATE = '4 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.7',
+    type: 'Minor',
+    date: '4 Desember 2026',
+    title: 'Penguatan Keamanan Route Admin, RBAC Controller & Cek Status Aktif JWT',
+    changes: [
+      'Menambahkan RoleRoute guard berbasis claim role JWT pada App.jsx serta pembacaan role JWT di Sidebar.jsx agar manipulasi localStorage atau akses langsung URL admin oleh siswa/non-admin ditolak.',
+      'Menambahkan @PreAuthorize pada endpoint yang sebelumnya terbuka (AppSettingController, BabController, TugasGuruController, BabAttendanceController).',
+      'Memastikan akun yang dinonaktifkan (isActive = false) langsung ditolak oleh CustomUserDetailsService meskipun masih memegang token JWT lama.'
+    ]
+  },
   {
     version: '1.6',
     type: 'Minor',

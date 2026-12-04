@@ -30,6 +30,10 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .orElseGet(() -> userRepository.findByUsername(emailOrUsername)
                         .orElseThrow(() -> new UsernameNotFoundException(
                                 "User not found with email or username: " + emailOrUsername)));
+
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            throw new UsernameNotFoundException("User account is disabled: " + emailOrUsername);
+        }
         
         boolean isCoAdmin = false;
         if ("GURU".equalsIgnoreCase(user.getRole())) {
@@ -50,6 +54,11 @@ public class CustomUserDetailsService implements UserDetailsService {
 
         Users user = userRepository.findById(id).orElseThrow(
                 () -> new UsernameNotFoundException("User not found with id: " + id));
+
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            userCache.remove(id);
+            throw new UsernameNotFoundException("User account is disabled with id: " + id);
+        }
 
         boolean isCoAdmin = false;
         if ("GURU".equalsIgnoreCase(user.getRole())) {

@@ -28,8 +28,22 @@ const Sidebar = ({ activePage, setActivePage }) => {
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
   const [isProctor, setIsProctor] = useState(false);
   const user = JSON.parse(localStorage.getItem('user') || '{}');
-  const role = user.role || 'SISWA';
   const token = localStorage.getItem('token');
+  let tokenRole = null;
+  let tokenCoAdmin = false;
+  if (token) {
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      const raw = String(payload?.role || '').replace(/^ROLE_/, '').toUpperCase();
+      if (raw === 'CO_ADMIN') {
+        tokenRole = 'GURU';
+        tokenCoAdmin = true;
+      } else if (raw) {
+        tokenRole = raw;
+      }
+    } catch (e) {}
+  }
+  const role = tokenRole || user.role || 'SISWA';
   const [studentKelas, setStudentKelas] = useState(user.namaKelas || '');
 
   useEffect(() => {
@@ -136,7 +150,7 @@ const Sidebar = ({ activePage, setActivePage }) => {
     window.location.href = '/login';
   };
 
-  const isCoAdmin = Boolean(user.isCoAdmin);
+  const isCoAdmin = tokenRole ? tokenCoAdmin : Boolean(user.isCoAdmin);
   const filteredMenu = menuItems.filter(item => {
     if (item.roles.includes(role)) return true;
     if (isCoAdmin && (item.roles.includes('ADMIN') || item.roles.includes('TU'))) return true;

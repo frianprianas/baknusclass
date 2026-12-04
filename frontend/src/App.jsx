@@ -18,6 +18,33 @@ import DashboardLayout from './components/DashboardLayout'
 import SyncSiswa from './components/SyncSiswa'
 import AppVersion from './components/AppVersion'
 
+const getTokenAuth = () => {
+  const token = localStorage.getItem('token');
+  if (!token) return { role: null, isCoAdmin: false };
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    const rawRole = String(payload?.role || '').replace(/^ROLE_/, '').toUpperCase();
+    if (rawRole === 'CO_ADMIN') {
+      return { role: 'GURU', isCoAdmin: true };
+    }
+    if (rawRole) {
+      return { role: rawRole, isCoAdmin: false };
+    }
+  } catch (e) {
+    // fallback if token cannot be decoded
+  }
+  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  return { role: (user.role || '').toUpperCase(), isCoAdmin: Boolean(user.isCoAdmin) };
+};
+
+const RoleRoute = ({ allowedRoles, allowCoAdmin = false, children }) => {
+  const { role, isCoAdmin } = getTokenAuth();
+  if (!role) return <Navigate to="/login" replace />;
+  if (allowedRoles.includes(role)) return children;
+  if (allowCoAdmin && isCoAdmin) return children;
+  return <Navigate to="/dashboard" replace />;
+};
+
 function App() {
   React.useEffect(() => {
     const savedTheme = localStorage.getItem('theme') || 'light';
@@ -34,18 +61,18 @@ function App() {
         {/* Authenticated Routes with Sidebar Layout */}
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/users" element={<UserManagement />} />
-          <Route path="/master-data" element={<MasterData />} />
-          <Route path="/exams" element={<ExamManagement />} />
-          <Route path="/exam-scoring" element={<ExamScoring />} />
-          <Route path="/student-exams" element={<StudentExams />} />
-          <Route path="/security" element={<SecurityToken />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/subject-management" element={<SubjectManagement />} />
-          <Route path="/student-materi" element={<StudentMaterials />} />
-          <Route path="/forum" element={<ForumDiscussion />} />
-          <Route path="/sync-siswa" element={<SyncSiswa />} />
-            <Route path="/cek-akun" element={<CekAkun />} />
+          <Route path="/users" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><UserManagement /></RoleRoute>} />
+          <Route path="/master-data" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><MasterData /></RoleRoute>} />
+          <Route path="/exams" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><ExamManagement /></RoleRoute>} />
+          <Route path="/exam-scoring" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><ExamScoring /></RoleRoute>} />
+          <Route path="/student-exams" element={<RoleRoute allowedRoles={['ADMIN', 'SISWA']}><StudentExams /></RoleRoute>} />
+          <Route path="/security" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><SecurityToken /></RoleRoute>} />
+          <Route path="/settings" element={<RoleRoute allowedRoles={['ADMIN']}><Settings /></RoleRoute>} />
+          <Route path="/subject-management" element={<RoleRoute allowedRoles={['GURU', 'ADMIN']}><SubjectManagement /></RoleRoute>} />
+          <Route path="/student-materi" element={<RoleRoute allowedRoles={['SISWA', 'ADMIN']}><StudentMaterials /></RoleRoute>} />
+          <Route path="/forum" element={<RoleRoute allowedRoles={['ADMIN', 'GURU', 'SISWA']} allowCoAdmin><ForumDiscussion /></RoleRoute>} />
+          <Route path="/sync-siswa" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><SyncSiswa /></RoleRoute>} />
+          <Route path="/cek-akun" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><CekAkun /></RoleRoute>} />
           <Route path="/app-version" element={<AppVersion />} />
         </Route>
       </Routes>

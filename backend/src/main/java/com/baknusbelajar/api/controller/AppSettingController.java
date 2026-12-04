@@ -16,6 +16,7 @@ public class AppSettingController {
     private final AppSettingService appSettingService;
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, String>> getAllSettings() {
         return ResponseEntity.ok(appSettingService.getAllSettings());
     }

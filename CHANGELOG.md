@@ -6,6 +6,14 @@ Aturan Versioning:
 
 ---
 
+## v1.7 (2026-12-04) — Minor Release
+**Penguatan Keamanan Route Admin, RBAC Controller & Cek Status Aktif JWT**
+- Menambahkan `RoleRoute` berbasis claim `role` dari JWT di `App.jsx` dan verifikasi role JWT di `Sidebar.jsx` untuk mencegah akses URL admin langsung maupun manipulasi `localStorage`.
+- Menambahkan `@PreAuthorize` pada `AppSettingController`, `BabController`, `TugasGuruController`, dan `BabAttendanceController`.
+- Memastikan `CustomUserDetailsService` menolak akun dengan `isActive = false` pada validasi JWT.
+
+---
+
 ## v1.6 (2026-12-04) — Minor Release
 **Animasi Loading & Auto-Retry 20 Detik di Dashboard**
 - Menyamakan `Dashboard.jsx` dengan animasi loading dan percobaan koneksi otomatis hingga 20 detik sebelum menampilkan tombol **Coba Lagi**.
