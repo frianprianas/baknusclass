@@ -1,7 +1,16 @@
-export const APP_VERSION = '1.9';
+export const APP_VERSION = '1.10';
 export const APP_RELEASE_DATE = '4 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.10',
+    type: 'Minor',
+    date: '4 Desember 2026',
+    title: 'Label Status Event Nonaktif vs Selesai di Manajemen Ujian',
+    changes: [
+      'Membedakan label badge status event yang belum diaktifkan atau belum berakhir tanggalnya menjadi "Nonaktif" (tidak lagi selalu tertulis "Selesai").'
+    ]
+  },
   {
     version: '1.9',
     type: 'Minor',

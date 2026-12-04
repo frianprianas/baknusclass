@@ -7052,8 +7052,10 @@ const ExamManagement = () => {
                                     <div className="event-status">
                                         {event.statusAktif ? (
                                             <span className="badge-active"><CheckCircle2 size={14} /> Aktif</span>
-                                        ) : (
+                                        ) : (event.tanggalSelesai && new Date(event.tanggalSelesai) < new Date().setHours(0, 0, 0, 0)) ? (
                                             <span className="badge-inactive"><XCircle size={14} /> Selesai</span>
+                                        ) : (
+                                            <span className="badge-inactive"><XCircle size={14} /> Nonaktif</span>
                                         )}
                                     </div>
                                     <div className="event-options">

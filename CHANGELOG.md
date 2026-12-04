@@ -6,6 +6,12 @@ Aturan Versioning:
 
 ---
 
+## v1.10 (2026-12-04) — Minor Release
+**Label Status Event Nonaktif vs Selesai di Manajemen Ujian**
+- Membedakan label status event di `ExamManagement.jsx`: event yang `statusAktif = false` dan tanggal selesainya belum lewat kini tampil sebagai **Nonaktif**, bukan **Selesai**.
+
+---
+
 ## v1.9 (2026-12-04) — Minor Release
 **Perbaikan Keamanan Kritis: Proteksi delete-all, Anti-Spoofing Essay & Anti-IDOR Jawaban**
 - Mengubah `/api/exam/event/delete-all` dari `@GetMapping` tanpa proteksi menjadi `@DeleteMapping` + `@PreAuthorize("hasRole('ADMIN')")` + audit log (`EventUjianController` & `ExamManagement.jsx`).
