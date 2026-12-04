@@ -6,6 +6,14 @@ Aturan Versioning:
 
 ---
 
+## v1.9 (2026-12-04) — Minor Release
+**Perbaikan Keamanan Kritis: Proteksi delete-all, Anti-Spoofing Essay & Anti-IDOR Jawaban**
+- Mengubah `/api/exam/event/delete-all` dari `@GetMapping` tanpa proteksi menjadi `@DeleteMapping` + `@PreAuthorize("hasRole('ADMIN')")` + audit log (`EventUjianController` & `ExamManagement.jsx`).
+- Menggunakan `Authentication` JWT di `JawabanSiswaController` & `JawabanSiswaService.submitJawaban()` untuk mencegah pemalsuan `siswaId`.
+- Menambahkan validasi kepemilikan `siswaId` untuk role `SISWA` di `GET /api/exam/jawaban/siswa/{siswaId}` dan `GET /api/exam/jawaban-pg/siswa/{siswaId}/ujian/{ujianId}`.
+
+---
+
 ## v1.8 (2026-12-04) — Minor Release
 **Perbaikan Startup Crash Backend (Duplicate NISN Batch Sync)**
 - Menangani bentrok unique constraint `TB_SISWA.NISN` pada `SiswaBatchPasswordSyncRunner` serta memastikan error pada runner startup tidak membuat aplikasi backend mati (`GracefulShutdown`).

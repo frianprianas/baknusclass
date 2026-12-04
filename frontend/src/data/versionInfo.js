@@ -1,7 +1,18 @@
-export const APP_VERSION = '1.8';
+export const APP_VERSION = '1.9';
 export const APP_RELEASE_DATE = '4 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.9',
+    type: 'Minor',
+    date: '4 Desember 2026',
+    title: 'Perbaikan Keamanan Kritis: Proteksi delete-all, Anti-Spoofing Essay & Anti-IDOR Jawaban',
+    changes: [
+      'Mengubah /api/exam/event/delete-all menjadi DELETE khusus ADMIN dengan audit log (tidak lagi GET terbuka).',
+      'Mengunci identitas submit jawaban Essay dari token JWT (Authentication) agar tidak bisa memalsukan siswaId.',
+      'Menambahkan validasi kepemilikan siswa pada GET jawaban PG dan Essay agar siswa tidak dapat mengakses jawaban siswa lain.'
+    ]
+  },
   {
     version: '1.8',
     type: 'Minor',

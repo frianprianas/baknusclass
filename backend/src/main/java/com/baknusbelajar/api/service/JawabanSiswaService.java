@@ -93,11 +93,19 @@ public class JawabanSiswaService {
         return responses;
     }
 
-    public JawabanSiswaDTO submitJawaban(JawabanSiswaDTO dto) {
+    public JawabanSiswaDTO submitJawaban(JawabanSiswaDTO dto, org.springframework.security.core.Authentication authentication) {
         SoalEssay soal = soalEssayRepository.findById(dto.getSoalId())
                 .orElseThrow(() -> new RuntimeException("Soal not found"));
         Siswa siswa = null;
-        if (dto.getSiswaId() != null) {
+        if (authentication != null && authentication.getPrincipal() instanceof com.baknusbelajar.api.security.CustomUserDetails userDetails) {
+            siswa = siswaRepository.findByUserId(userDetails.getId())
+                    .or(() -> siswaRepository.findById(userDetails.getId()))
+                    .orElse(null);
+            if (siswa == null) {
+                siswa = createSimulationSiswa(userDetails.getId());
+            }
+        }
+        if (siswa == null && dto.getSiswaId() != null) {
             siswa = siswaRepository.findById(dto.getSiswaId())
                     .or(() -> siswaRepository.findByUserId(dto.getSiswaId()))
                     .orElse(null);

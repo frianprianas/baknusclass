@@ -68,8 +68,12 @@ public class EventUjianController {
         return ResponseEntity.ok(eventUjianService.toggleEventStatus(id));
     }
 
-    @GetMapping("/delete-all")
-    public ResponseEntity<Void> deleteAll() {
+    @DeleteMapping("/delete-all")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> deleteAll(org.springframework.security.core.Authentication authentication) {
+        String actor = authentication != null ? authentication.getName() : "unknown";
+        org.slf4j.LoggerFactory.getLogger(EventUjianController.class)
+                .warn("AUDIT: ADMIN '{}' triggered delete-all exam events", actor);
         eventUjianService.deleteAllEvents();
         return ResponseEntity.ok().build();
     }

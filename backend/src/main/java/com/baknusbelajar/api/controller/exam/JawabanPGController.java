@@ -1,12 +1,17 @@
 package com.baknusbelajar.api.controller.exam;
 
 import com.baknusbelajar.api.dto.exam.JawabanPGDTO;
+import com.baknusbelajar.api.repository.SiswaRepository;
+import com.baknusbelajar.api.security.CustomUserDetails;
 import com.baknusbelajar.api.service.JawabanPGService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -17,10 +22,27 @@ import java.util.List;
 public class JawabanPGController {
 
     private final JawabanPGService jawabanPGService;
+    private final SiswaRepository siswaRepository;
 
     @GetMapping("/siswa/{siswaId}/ujian/{ujianId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'TU', 'GURU', 'SISWA')")
-    public ResponseEntity<List<JawabanPGDTO>> getBySiswaAndUjian(@PathVariable Long siswaId, @PathVariable Long ujianId) {
+    public ResponseEntity<List<JawabanPGDTO>> getBySiswaAndUjian(
+            @PathVariable Long siswaId,
+            @PathVariable Long ujianId,
+            Authentication authentication) {
+        if (authentication != null && authentication.getPrincipal() instanceof CustomUserDetails userDetails) {
+            boolean isSiswaOnly = userDetails.getAuthorities().stream()
+                    .anyMatch(a -> "ROLE_SISWA".equals(a.getAuthority()));
+            if (isSiswaOnly) {
+                Long ownSiswaId = siswaRepository.findByUserId(userDetails.getId())
+                        .map(s -> s.getId())
+                        .orElse(null);
+                if (!siswaId.equals(ownSiswaId) && !siswaId.equals(userDetails.getId())) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                            "Akses ditolak: Anda hanya dapat melihat jawaban milik sendiri.");
+                }
+            }
+        }
         return ResponseEntity.ok(jawabanPGService.getJawabanBySiswaAndUjian(siswaId, ujianId));
     }
 

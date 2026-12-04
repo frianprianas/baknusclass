@@ -1626,11 +1626,10 @@ const ExamManagement = () => {
     };
 
     const handleDeleteAllEvents = async () => {
-        alert('DEBUG: Clicked Hapus Semua Event');
         if (!window.confirm('YAKIN INGIN MENGHAPUS SEMUA RINCIAN EVENT BESERTA JADWAL UJIAN? Keputusan ini tidak bisa dibatalkan!')) return;
         const token = localStorage.getItem('token');
         try {
-            await axios.get(`/api/exam/event/delete-all`, {
+            await axios.delete(`/api/exam/event/delete-all`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
             alert('Sukses. Semua Events Ujian telah dihapus.');
