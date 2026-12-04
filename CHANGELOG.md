@@ -6,6 +6,12 @@ Aturan Versioning:
 
 ---
 
+## v1.8 (2026-12-04) — Minor Release
+**Perbaikan Startup Crash Backend (Duplicate NISN Batch Sync)**
+- Menangani bentrok unique constraint `TB_SISWA.NISN` pada `SiswaBatchPasswordSyncRunner` serta memastikan error pada runner startup tidak membuat aplikasi backend mati (`GracefulShutdown`).
+
+---
+
 ## v1.7 (2026-12-04) — Minor Release
 **Penguatan Keamanan Route Admin, RBAC Controller & Cek Status Aktif JWT**
 - Menambahkan `RoleRoute` berbasis claim `role` dari JWT di `App.jsx` dan verifikasi role JWT di `Sidebar.jsx` untuk mencegah akses URL admin langsung maupun manipulasi `localStorage`.

@@ -1,7 +1,16 @@
-export const APP_VERSION = '1.7';
+export const APP_VERSION = '1.8';
 export const APP_RELEASE_DATE = '4 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.8',
+    type: 'Minor',
+    date: '4 Desember 2026',
+    title: 'Perbaikan Startup Crash Backend (Duplicate NISN Batch Sync)',
+    changes: [
+      'Menangani bentrok unique constraint NISN di SiswaBatchPasswordSyncRunner dan membungkus runner agar tidak menghentikan startup backend.'
+    ]
+  },
   {
     version: '1.7',
     type: 'Minor',

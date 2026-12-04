@@ -74,8 +74,12 @@ public class SiswaBatchPasswordSyncRunner implements CommandLineRunner {
 
         if (rows.isEmpty()) return;
 
-        TransactionTemplate tx = new TransactionTemplate(transactionManager);
-        tx.executeWithoutResult(status -> processAndVerify(rows));
+        try {
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            tx.executeWithoutResult(status -> processAndVerify(rows));
+        } catch (Exception e) {
+            log.error("[SiswaBatchSync] Startup batch sync gagal tanpa menghentikan aplikasi: {}", e.getMessage(), e);
+        }
     }
 
     private void processAndVerify(List<String[]> rows) {
@@ -183,13 +187,19 @@ public class SiswaBatchPasswordSyncRunner implements CommandLineRunner {
                     Siswa s = !byUser.isEmpty() ? byUser.get(0) : new Siswa();
                     boolean isNewSiswa = s.getId() == null;
                     s.setUser(u);
-                    s.setNisn(nis);
+                    if (isNewSiswa && nisMap.containsKey(nis.toLowerCase())) {
+                        // Hindari pelanggaran unique constraint NISN jika NISN sudah dipakai siswa lain
+                        s.setNisn(nis + "_" + u.getId());
+                    } else {
+                        s.setNisn(nis);
+                    }
                     s.setNamaLengkap(!nama.isEmpty() ? nama : u.getNamaLengkap());
                     if (s.getKelas() == null || !s.getKelas().getId().equals(targetKelas.getId())) {
                         s.setKelas(targetKelas);
                         if (!isNewSiswa) kelasUpdated++;
                     }
-                    primarySiswa = siswaRepository.save(s);
+                    primarySiswa = siswaRepository.saveAndFlush(s);
+                    nisMap.computeIfAbsent(primarySiswa.getNisn().toLowerCase(), k -> new ArrayList<>()).add(primarySiswa);
                     if (isNewSiswa) created++;
                 }
 
