@@ -1,7 +1,16 @@
-export const APP_VERSION = '1.5';
+export const APP_VERSION = '1.6';
 export const APP_RELEASE_DATE = '4 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.6',
+    type: 'Minor',
+    date: '4 Desember 2026',
+    title: 'Animasi Loading & Auto-Retry 20 Detik di Dashboard',
+    changes: [
+      'Menyamakan mekanisme pemuatan Dashboard dengan animasi loading dan auto-retry hingga 20 detik sebelum menampilkan tombol Coba Lagi.'
+    ]
+  },
   {
     version: '1.5',
     type: 'Minor',

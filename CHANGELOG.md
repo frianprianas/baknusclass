@@ -6,6 +6,12 @@ Aturan Versioning:
 
 ---
 
+## v1.6 (2026-12-04) — Minor Release
+**Animasi Loading & Auto-Retry 20 Detik di Dashboard**
+- Menyamakan `Dashboard.jsx` dengan animasi loading dan percobaan koneksi otomatis hingga 20 detik sebelum menampilkan tombol **Coba Lagi**.
+
+---
+
 ## v1.5 (2026-12-04) — Minor Release
 **Animasi Loading & Auto-Retry 20 Detik di Manajemen Ujian**
 - Mengubah retry `ExamManagement.jsx` menjadi jendela percobaan otomatis selama 20 detik dengan animasi loading, dan baru menampilkan tombol **Coba Lagi** jika masih gagal setelah 20 detik.

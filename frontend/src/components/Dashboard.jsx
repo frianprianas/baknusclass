@@ -22,9 +22,10 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
-const fetchWithRetry = async (fn, retries = 2, delayMs = 800) => {
+const fetchWithRetry = async (fn, maxWaitMs = 20000, intervalMs = 1500) => {
+  const startTime = Date.now();
   let lastErr;
-  for (let attempt = 0; attempt <= retries; attempt++) {
+  while (true) {
     try {
       return await fn();
     } catch (err) {
@@ -33,12 +34,14 @@ const fetchWithRetry = async (fn, retries = 2, delayMs = 800) => {
       if (status && status >= 400 && status < 500) {
         throw err;
       }
-      if (attempt < retries) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+      const elapsed = Date.now() - startTime;
+      if (elapsed >= maxWaitMs) {
+        throw lastErr;
       }
+      const delay = Math.min(intervalMs, maxWaitMs - elapsed);
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
-  throw lastErr;
 };
 
 const Dashboard = () => {
@@ -96,7 +99,7 @@ const Dashboard = () => {
         setSummary(response.data);
       } catch (err) {
         console.error('Failed to fetch dashboard summary', err);
-        setLoadError('Sebagian data dashboard gagal dimuat karena server sedang sibuk. Klik "Coba Lagi" untuk memuat ulang.');
+        setLoadError('Tidak dapat terhubung ke server setelah 20 detik. Klik "Coba Lagi" untuk memuat ulang.');
       } finally {
         setLoading(false);
       }
@@ -187,7 +190,7 @@ const Dashboard = () => {
         }
 
         if (hasCriticalError) {
-          setLoadError('Sebagian data dashboard gagal dimuat karena server sedang sibuk. Klik "Coba Lagi" untuk memuat ulang.');
+          setLoadError('Tidak dapat terhubung ke server setelah 20 detik. Klik "Coba Lagi" untuk memuat ulang.');
         }
       } catch (err) {
         console.error('Failed to load student dashboard data', err);
@@ -264,6 +267,28 @@ const Dashboard = () => {
   );
 
   const renderLoadErrorBanner = () => {
+    if (loading || loadingSubjects) {
+      return (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '12px 16px',
+            marginBottom: '16px',
+            borderRadius: '12px',
+            backgroundColor: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            color: '#1d4ed8',
+            fontSize: '0.9rem',
+            fontWeight: 600
+          }}
+        >
+          <RefreshCw size={16} className="animate-spin" style={{ flexShrink: 0 }} />
+          <span>Memuat data dashboard...</span>
+        </div>
+      );
+    }
     if (!loadError) return null;
     return (
       <div
