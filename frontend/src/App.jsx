@@ -65,7 +65,7 @@ function App() {
           <Route path="/master-data" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><MasterData /></RoleRoute>} />
           <Route path="/exams" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><ExamManagement /></RoleRoute>} />
           <Route path="/exam-scoring" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><ExamScoring /></RoleRoute>} />
-          <Route path="/student-exams" element={<RoleRoute allowedRoles={['ADMIN', 'SISWA']}><StudentExams /></RoleRoute>} />
+          <Route path="/student-exams" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU', 'SISWA']} allowCoAdmin><StudentExams /></RoleRoute>} />
           <Route path="/security" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><SecurityToken /></RoleRoute>} />
           <Route path="/settings" element={<RoleRoute allowedRoles={['ADMIN']}><Settings /></RoleRoute>} />
           <Route path="/subject-management" element={<RoleRoute allowedRoles={['GURU', 'ADMIN']}><SubjectManagement /></RoleRoute>} />

@@ -602,7 +602,7 @@ const StudentExams = () => {
             return;
         }
 
-        if (user.role === 'ADMIN' && exam.token) {
+        if (['ADMIN', 'TU', 'GURU'].includes(user.role) && exam.token) {
             setTokenInput(exam.token);
         } else {
             setTokenInput('');
@@ -2813,7 +2813,7 @@ const StudentExams = () => {
                 <p>Silakan pilih jadwal ujian yang sedang berlangsung.</p>
             </div>
 
-            {user.role === 'ADMIN' && (
+            {['ADMIN', 'TU', 'GURU'].includes(user.role) && (
                 <div style={{
                     background: 'linear-gradient(135deg, #1e1b4b, #312e81)',
                     color: '#ffffff',
@@ -3048,7 +3048,7 @@ const StudentExams = () => {
                                             )
                                         )}
                                         </div>
-                                        {user.role === 'ADMIN' && (
+                                        {['ADMIN', 'TU', 'GURU'].includes(user.role) && (
                                             <button
                                                 type="button"
                                                 className="start-btn"
