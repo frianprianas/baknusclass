@@ -61,7 +61,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/materi/view/collabora/**").authenticated()
                         .requestMatchers("/api/auth/**", "/api/materi/view/**",
-                                "/ws-forum/**", "/api/exam/images/**")
+                                "/ws-forum/**", "/api/exam/images/**", "/api/public/nilai-link/**")
                         .permitAll()
                         .requestMatchers("/api/debug/**", "/api/master/sync-siswa/hard-sync").hasRole("ADMIN")
                         .requestMatchers("/error").permitAll()

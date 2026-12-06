@@ -20,7 +20,8 @@ import {
   User,
   ExternalLink,
   RefreshCw,
-  Info
+  Info,
+  Send
 } from 'lucide-react';
 
 const Sidebar = ({ activePage, setActivePage }) => {
@@ -117,6 +118,7 @@ const Sidebar = ({ activePage, setActivePage }) => {
     if (id === 'forum') navigate('/forum');
     if (id === 'sync_siswa') navigate('/sync-siswa');
     if (id === 'cek_akun') navigate('/cek-akun');
+    if (id === 'kirim_nilai') navigate('/setting-kirim-nilai');
     if (id === 'app-version') navigate('/app-version');
   };
 
@@ -141,6 +143,7 @@ const Sidebar = ({ activePage, setActivePage }) => {
     { id: 'sync_siswa', label: 'Sinkronisasi Siswa', icon: RefreshCw, roles: ['ADMIN', 'TU'] },
     { id: 'cek_akun', label: 'Cek Akun Siswa', icon: UserCheck, roles: ['ADMIN', 'TU'] },
     { id: 'security', label: 'Token & Keamanan', icon: ShieldCheck, roles: ['ADMIN', 'TU'] },
+    { id: 'kirim_nilai', label: 'Setting Kirim Nilai', icon: Send, roles: ['ADMIN', 'TU'] },
     { id: 'settings', label: 'Pengaturan', icon: Settings, roles: ['ADMIN'] },
     { id: 'app-version', label: `Versi Aplikasi (v${APP_VERSION})`, icon: Info, roles: ['ADMIN', 'TU', 'GURU', 'SISWA'] },
   ];

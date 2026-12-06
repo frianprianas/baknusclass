@@ -17,6 +17,8 @@ import ForumDiscussion from './components/ForumDiscussion'
 import DashboardLayout from './components/DashboardLayout'
 import SyncSiswa from './components/SyncSiswa'
 import AppVersion from './components/AppVersion'
+import SettingKirimNilai from './components/SettingKirimNilai'
+import PublicNilaiView from './components/PublicNilaiView'
 
 const getTokenAuth = () => {
   const token = localStorage.getItem('token');
@@ -56,6 +58,7 @@ function App() {
     <Router>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/nilai-share/:token" element={<PublicNilaiView />} />
         <Route path="/" element={<Navigate to="/login" replace />} />
 
         {/* Authenticated Routes with Sidebar Layout */}
@@ -73,6 +76,7 @@ function App() {
           <Route path="/forum" element={<RoleRoute allowedRoles={['ADMIN', 'GURU', 'SISWA']} allowCoAdmin><ForumDiscussion /></RoleRoute>} />
           <Route path="/sync-siswa" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><SyncSiswa /></RoleRoute>} />
           <Route path="/cek-akun" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><CekAkun /></RoleRoute>} />
+          <Route path="/setting-kirim-nilai" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><SettingKirimNilai /></RoleRoute>} />
           <Route path="/app-version" element={<AppVersion />} />
         </Route>
       </Routes>
