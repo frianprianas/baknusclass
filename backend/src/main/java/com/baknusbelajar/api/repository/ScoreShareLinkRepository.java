@@ -15,5 +15,7 @@ public interface ScoreShareLinkRepository extends JpaRepository<ScoreShareLink, 
 
     Optional<ScoreShareLink> findTopByUjianMapelIdOrderByCreatedAtDesc(Long ujianMapelId);
 
+    Optional<ScoreShareLink> findTopByIsAutoTrueAndSendStatusOrderBySentAtDesc(String sendStatus);
+
     List<ScoreShareLink> findTop100ByOrderByCreatedAtDesc();
 }

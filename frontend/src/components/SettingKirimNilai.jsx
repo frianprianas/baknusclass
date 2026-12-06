@@ -41,6 +41,7 @@ const SettingKirimNilai = () => {
         fonnteToken: 'qqPvSZwfEaApnVPykaGX',
         delayMinutes: 60,
         linkDays: 7,
+        antiSpamSeconds: 60,
         baseUrl: window.location.origin,
         template: ''
     });
@@ -52,6 +53,9 @@ const SettingKirimNilai = () => {
 
     const [testPhone, setTestPhone] = useState('');
     const [testSending, setTestSending] = useState(false);
+    const [dummyPhone, setDummyPhone] = useState('');
+    const [dummySending, setDummySending] = useState(false);
+    const [dummyResult, setDummyResult] = useState(null);
     const [notice, setNotice] = useState(null);
 
     const token = localStorage.getItem('token');
@@ -91,7 +95,8 @@ const SettingKirimNilai = () => {
             const payload = {
                 ...settings,
                 delayMinutes: Math.max(0, Number(settings.delayMinutes) || 0),
-                linkDays: Math.min(7, Math.max(1, Number(settings.linkDays) || 7))
+                linkDays: Math.min(7, Math.max(1, Number(settings.linkDays) || 7)),
+                antiSpamSeconds: Math.min(600, Math.max(15, Number(settings.antiSpamSeconds) || 60))
             };
             const res = await axios.put('/api/kirim-nilai/settings', payload, { headers });
             setSettings(res.data);
@@ -121,6 +126,29 @@ const SettingKirimNilai = () => {
             showNotice('error', 'Gagal tes kirim WA: ' + (err.response?.data?.message || err.message));
         } finally {
             setTestSending(false);
+        }
+    };
+
+    const handleDummyTest = async () => {
+        if (!dummyPhone.trim()) {
+            showNotice('error', 'Masukkan nomor WhatsApp tujuan untuk uji coba dummy.');
+            return;
+        }
+        setDummySending(true);
+        setDummyResult(null);
+        try {
+            const res = await axios.post('/api/kirim-nilai/test-dummy', { phone: dummyPhone.trim() }, { headers });
+            setDummyResult(res.data);
+            if (res.data?.ok) {
+                showNotice('success', `Uji coba dummy (pesan + link nilai) terkirim ke ${res.data.phoneTarget}`);
+            } else {
+                showNotice('error', `Link dummy dibuat, tetapi Fonnte gagal mengirim: ${res.data?.providerResponse || 'Unknown error'}`);
+            }
+            loadAll();
+        } catch (err) {
+            showNotice('error', 'Gagal uji coba dummy: ' + (err.response?.data?.message || err.message));
+        } finally {
+            setDummySending(false);
         }
     };
 
@@ -354,6 +382,23 @@ const SettingKirimNilai = () => {
 
                                 <div style={{ marginBottom: '14px' }}>
                                     <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '6px' }}>
+                                        Jeda Anti-Spam Antar Pesan Otomatis (Detik)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min="15"
+                                        max="600"
+                                        value={settings.antiSpamSeconds ?? 60}
+                                        onChange={(e) => setSettings({ ...settings, antiSpamSeconds: e.target.value })}
+                                        style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                                    />
+                                    <small style={{ color: '#64748b' }}>
+                                        Jika beberapa mapel berakhir bersamaan, pengiriman otomatis dijeda 1 mapel per siklus (min. {settings.antiSpamSeconds ?? 60} detik) agar tidak ditandai spam oleh WhatsApp.
+                                    </small>
+                                </div>
+
+                                <div style={{ marginBottom: '14px' }}>
+                                    <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '6px' }}>
                                         Base URL Link Nilai
                                     </label>
                                     <input
@@ -453,6 +498,59 @@ const SettingKirimNilai = () => {
                                             {testSending ? 'Mengirim...' : 'Tes Kirim'}
                                         </button>
                                     </div>
+                                </div>
+
+                                <div style={{ background: '#ffffff', padding: '22px', borderRadius: '14px', border: '1px solid #bfdbfe' }}>
+                                    <h3 style={{ margin: '0 0 8px', fontSize: '1.05rem', fontWeight: 700, color: '#1e3a8a' }}>
+                                        Uji Coba Kirim Nilai Dummy (End-to-End)
+                                    </h3>
+                                    <p style={{ margin: '0 0 12px', fontSize: '0.84rem', color: '#475569' }}>
+                                        Simulasikan pengiriman lengkap menggunakan <strong>mapel dummy &amp; 8 nilai siswa dummy</strong> sesuai format pesan di atas ke nomor WA yang diinput manual.
+                                    </p>
+                                    <div style={{ display: 'flex', gap: '8px' }}>
+                                        <input
+                                            type="text"
+                                            value={dummyPhone}
+                                            onChange={(e) => setDummyPhone(e.target.value)}
+                                            placeholder="No. WA uji coba (misal: 081234567890)"
+                                            style={{ flex: 1, padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={handleDummyTest}
+                                            disabled={dummySending}
+                                            style={{
+                                                padding: '9px 16px', borderRadius: '8px', border: 'none',
+                                                background: '#2563eb', color: '#ffffff', fontWeight: 700, cursor: 'pointer',
+                                                display: 'inline-flex', alignItems: 'center', gap: '6px'
+                                            }}
+                                        >
+                                            <Send size={15} />
+                                            {dummySending ? 'Mengirim...' : 'Kirim Uji Coba Dummy'}
+                                        </button>
+                                    </div>
+                                    {dummyResult?.linkUrl && (
+                                        <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '8px', background: '#eff6ff', fontSize: '0.82rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                                            <span style={{ color: '#1e40af', fontWeight: 600, wordBreak: 'break-all' }}>{dummyResult.linkUrl}</span>
+                                            <div style={{ display: 'flex', gap: '6px' }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => copyText(dummyResult.linkUrl)}
+                                                    style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #93c5fd', background: '#fff', cursor: 'pointer', fontSize: '0.76rem' }}
+                                                >
+                                                    Salin
+                                                </button>
+                                                <a
+                                                    href={dummyResult.linkUrl}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    style={{ padding: '4px 8px', borderRadius: '6px', background: '#2563eb', color: '#fff', textDecoration: 'none', fontSize: '0.76rem' }}
+                                                >
+                                                    Buka Link Dummy
+                                                </a>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>

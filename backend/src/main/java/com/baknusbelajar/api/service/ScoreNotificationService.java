@@ -36,10 +36,12 @@ public class ScoreNotificationService {
     public static final String KEY_LINK_DAYS = "kirim_nilai_link_days";
     public static final String KEY_BASE_URL = "kirim_nilai_base_url";
     public static final String KEY_TEMPLATE = "kirim_nilai_template";
+    public static final String KEY_ANTISPAM_SECONDS = "kirim_nilai_antispam_seconds";
 
     public static final String DEFAULT_FONNTE_TOKEN = "qqPvSZwfEaApnVPykaGX";
     public static final int DEFAULT_DELAY_MINUTES = 60;
     public static final int DEFAULT_LINK_DAYS = 7;
+    public static final int DEFAULT_ANTISPAM_SECONDS = 60;
     public static final String DEFAULT_BASE_URL = "https://baknusclass.smkbn666.sch.id";
     public static final String DEFAULT_TEMPLATE =
             "Assalamu'alaikum Wr. Wb.\n" +
@@ -72,6 +74,7 @@ public class ScoreNotificationService {
         map.put("fonnteToken", appSettingService.getSettingValue(KEY_FONNTE_TOKEN, DEFAULT_FONNTE_TOKEN));
         map.put("delayMinutes", parseIntSafe(appSettingService.getSettingValue(KEY_DELAY_MINUTES, String.valueOf(DEFAULT_DELAY_MINUTES)), DEFAULT_DELAY_MINUTES, 0, 10080));
         map.put("linkDays", parseIntSafe(appSettingService.getSettingValue(KEY_LINK_DAYS, String.valueOf(DEFAULT_LINK_DAYS)), DEFAULT_LINK_DAYS, 1, 7));
+        map.put("antiSpamSeconds", parseIntSafe(appSettingService.getSettingValue(KEY_ANTISPAM_SECONDS, String.valueOf(DEFAULT_ANTISPAM_SECONDS)), DEFAULT_ANTISPAM_SECONDS, 15, 600));
         map.put("baseUrl", appSettingService.getSettingValue(KEY_BASE_URL, DEFAULT_BASE_URL));
         map.put("template", appSettingService.getSettingValue(KEY_TEMPLATE, DEFAULT_TEMPLATE));
         return map;
@@ -93,6 +96,10 @@ public class ScoreNotificationService {
         if (payload.containsKey("linkDays")) {
             int days = parseIntSafe(String.valueOf(payload.get("linkDays")), DEFAULT_LINK_DAYS, 1, 7);
             toSave.put(KEY_LINK_DAYS, String.valueOf(days));
+        }
+        if (payload.containsKey("antiSpamSeconds")) {
+            int sec = parseIntSafe(String.valueOf(payload.get("antiSpamSeconds")), DEFAULT_ANTISPAM_SECONDS, 15, 600);
+            toSave.put(KEY_ANTISPAM_SECONDS, String.valueOf(sec));
         }
         if (payload.containsKey("baseUrl")) {
             String baseUrl = String.valueOf(payload.get("baseUrl")).trim().replaceAll("/+$", "");
@@ -120,6 +127,17 @@ public class ScoreNotificationService {
         int delayMinutes = parseIntSafe(
                 appSettingService.getSettingValue(KEY_DELAY_MINUTES, String.valueOf(DEFAULT_DELAY_MINUTES)),
                 DEFAULT_DELAY_MINUTES, 0, 10080);
+        int antiSpamSeconds = parseIntSafe(
+                appSettingService.getSettingValue(KEY_ANTISPAM_SECONDS, String.valueOf(DEFAULT_ANTISPAM_SECONDS)),
+                DEFAULT_ANTISPAM_SECONDS, 15, 600);
+
+        LocalDateTime now = LocalDateTime.now();
+        Optional<ScoreShareLink> lastAutoSent = scoreShareLinkRepository
+                .findTopByIsAutoTrueAndSendStatusOrderBySentAtDesc("SENT");
+        if (lastAutoSent.isPresent() && lastAutoSent.get().getSentAt() != null
+                && lastAutoSent.get().getSentAt().isAfter(now.minusSeconds(antiSpamSeconds))) {
+            return;
+        }
 
         List<EventUjian> activeEvents = eventUjianRepository.findAll().stream()
                 .filter(e -> Boolean.TRUE.equals(e.getStatusAktif()))
@@ -129,7 +147,6 @@ public class ScoreNotificationService {
             return;
         }
 
-        LocalDateTime now = LocalDateTime.now();
         for (EventUjian event : activeEvents) {
             List<UjianMapel> exams = ujianMapelRepository.findByEventUjianId(event.getId());
             for (UjianMapel ujian : exams) {
@@ -153,6 +170,8 @@ public class ScoreNotificationService {
 
                 try {
                     sendScoreLinkForExam(ujian.getId(), null, true);
+                    // Anti-spam pacing: kirim maksimal 1 ujian per siklus agar tidak dianggap blast oleh WhatsApp
+                    return;
                 } catch (Exception ex) {
                     log.error("Auto-send score failed for ujianId={}: {}", ujian.getId(), ex.getMessage());
                 }
@@ -334,6 +353,78 @@ public class ScoreNotificationService {
         return out;
     }
 
+    @Transactional
+    public Map<String, Object> sendDummyTest(String targetPhone) {
+        String normalized = normalizePhone(targetPhone);
+        if (normalized.isEmpty()) {
+            throw new RuntimeException("Nomor WhatsApp tujuan tidak valid");
+        }
+
+        int linkDays = parseIntSafe(
+                appSettingService.getSettingValue(KEY_LINK_DAYS, String.valueOf(DEFAULT_LINK_DAYS)),
+                DEFAULT_LINK_DAYS, 1, 7);
+        String baseUrl = appSettingService.getSettingValue(KEY_BASE_URL, DEFAULT_BASE_URL).replaceAll("/+$", "");
+        String fonnteToken = appSettingService.getSettingValue(KEY_FONNTE_TOKEN, DEFAULT_FONNTE_TOKEN);
+        String template = appSettingService.getSettingValue(KEY_TEMPLATE, DEFAULT_TEMPLATE);
+
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime expiresAt = now.plusDays(linkDays);
+        String shareToken = UUID.randomUUID().toString().replace("-", "");
+        String shareUrl = baseUrl + "/nilai-share/" + shareToken;
+
+        String namaGuru = "Budi Santoso, S.Pd (Dummy)";
+        String namaMapel = "Matematika (Uji Coba Dummy)";
+        String namaEvent = "Simulasi Kirim Nilai";
+        String kelasText = "XII PPLG 1 (Dummy)";
+
+        String formattedMessage = formatMessage(
+                template,
+                namaGuru,
+                namaMapel,
+                kelasText,
+                namaEvent,
+                now.minusHours(1),
+                7,
+                8,
+                shareUrl,
+                expiresAt,
+                linkDays
+        );
+
+        Map<String, String> res = sendViaFonnte(fonnteToken, normalized, formattedMessage);
+        String status = "true".equalsIgnoreCase(res.get("ok")) ? "SENT" : "FAILED";
+
+        ScoreShareLink record = ScoreShareLink.builder()
+                .token(shareToken)
+                .ujianMapelId(-1L)
+                .eventId(-1L)
+                .guruId(-1L)
+                .namaGuru(namaGuru)
+                .namaMapel(namaMapel)
+                .namaEvent(namaEvent)
+                .kelasListText(kelasText)
+                .phoneTarget(normalized)
+                .sendStatus(status)
+                .isAuto(false)
+                .providerResponse(truncate(res.get("body"), 950))
+                .createdAt(now)
+                .expiresAt(expiresAt)
+                .sentAt("SENT".equals(status) ? now : null)
+                .build();
+
+        scoreShareLinkRepository.save(record);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", status);
+        out.put("ok", "SENT".equals(status));
+        out.put("linkUrl", shareUrl);
+        out.put("phoneTarget", normalized);
+        out.put("expiresAt", expiresAt);
+        out.put("providerResponse", res.get("body"));
+        out.put("messagePreview", formattedMessage);
+        return out;
+    }
+
     public Map<String, Object> testSendMessage(String targetPhone, String customMessage) {
         String fonnteToken = appSettingService.getSettingValue(KEY_FONNTE_TOKEN, DEFAULT_FONNTE_TOKEN);
         String normalized = normalizePhone(targetPhone);
@@ -391,7 +482,9 @@ public class ScoreNotificationService {
             return expiredRes;
         }
 
-        List<ExamPesertaDTO> peserta = ujianMapelService.getPesertaUjian(link.getUjianMapelId(), null, null);
+        List<ExamPesertaDTO> peserta = (link.getUjianMapelId() != null && link.getUjianMapelId() <= 0L)
+                ? buildDummyPeserta()
+                : ujianMapelService.getPesertaUjian(link.getUjianMapelId(), null, null);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("expired", false);
         data.put("ujianMapelId", link.getUjianMapelId());
@@ -511,6 +604,20 @@ public class ScoreNotificationService {
         } catch (Exception e) {
             return fallback;
         }
+    }
+
+    private List<ExamPesertaDTO> buildDummyPeserta() {
+        LocalDateTime now = LocalDateTime.now();
+        return List.of(
+                ExamPesertaDTO.builder().siswaId(1L).nama("Ahmad Fauzi (Dummy)").nisn("242501001").kelasId(1L).namaKelas("XII PPLG 1").status("SUDAH").nilai(92.5).waktuMulai(now.minusHours(2)).waktuSelesai(now.minusHours(1)).build(),
+                ExamPesertaDTO.builder().siswaId(2L).nama("Siti Aminah (Dummy)").nisn("242501002").kelasId(1L).namaKelas("XII PPLG 1").status("SUDAH").nilai(88.0).waktuMulai(now.minusHours(2)).waktuSelesai(now.minusHours(1)).build(),
+                ExamPesertaDTO.builder().siswaId(3L).nama("Rizky Pratama (Dummy)").nisn("242501003").kelasId(1L).namaKelas("XII PPLG 1").status("SUDAH").nilai(76.5).waktuMulai(now.minusHours(2)).waktuSelesai(now.minusHours(1)).build(),
+                ExamPesertaDTO.builder().siswaId(4L).nama("Dewi Lestari (Dummy)").nisn("242501004").kelasId(1L).namaKelas("XII PPLG 1").status("SUDAH").nilai(95.0).waktuMulai(now.minusHours(2)).waktuSelesai(now.minusHours(1)).build(),
+                ExamPesertaDTO.builder().siswaId(5L).nama("Fajar Nugroho (Dummy)").nisn("242501005").kelasId(1L).namaKelas("XII PPLG 1").status("SUDAH").nilai(81.0).waktuMulai(now.minusHours(2)).waktuSelesai(now.minusHours(1)).build(),
+                ExamPesertaDTO.builder().siswaId(6L).nama("Nadia Putri (Dummy)").nisn("242501006").kelasId(1L).namaKelas("XII PPLG 1").status("SUDAH").nilai(85.0).waktuMulai(now.minusHours(2)).waktuSelesai(now.minusHours(1)).build(),
+                ExamPesertaDTO.builder().siswaId(7L).nama("Bagus Setiawan (Dummy)").nisn("242501007").kelasId(1L).namaKelas("XII PPLG 1").status("SUDAH").nilai(70.0).waktuMulai(now.minusHours(2)).waktuSelesai(now.minusHours(1)).build(),
+                ExamPesertaDTO.builder().siswaId(8L).nama("Rina Wulandari (Dummy)").nisn("242501008").kelasId(1L).namaKelas("XII PPLG 1").status("BELUM").nilai(null).build()
+        );
     }
 
     private String truncate(String s, int max) {

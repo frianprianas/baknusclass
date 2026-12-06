@@ -69,6 +69,17 @@ public class KirimNilaiController {
         }
     }
 
+    @PostMapping("/test-dummy")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TU', 'CO_ADMIN')")
+    public ResponseEntity<?> testDummy(@RequestBody Map<String, String> body) {
+        try {
+            String phone = body.get("phone");
+            return ResponseEntity.ok(scoreNotificationService.sendDummyTest(phone));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
     @GetMapping("/logs")
     @PreAuthorize("hasAnyRole('ADMIN', 'TU', 'CO_ADMIN')")
     public ResponseEntity<List<Map<String, Object>>> getLogs() {
