@@ -510,6 +510,20 @@ public class UjianMapelService {
         return mapToDTO(ujianMapelRepository.save(entity), true);
     }
 
+    public UjianMapelDTO updateTokenManual(Long id, String customToken) {
+        String clean = customToken != null ? customToken.trim().toUpperCase() : "";
+        if (clean.isEmpty()) {
+            throw new RuntimeException("Token tidak boleh kosong");
+        }
+        if (clean.length() > 20) {
+            throw new RuntimeException("Token maksimal 20 karakter");
+        }
+        UjianMapel entity = ujianMapelRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Ujian not found"));
+        entity.setToken(clean);
+        return mapToDTO(ujianMapelRepository.save(entity), true);
+    }
+
     @org.springframework.transaction.annotation.Transactional
     public int refreshAllTokensByEvent(Long eventId) {
         List<UjianMapel> exams = ujianMapelRepository.findByEventUjianId(eventId);

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
 import {
     ShieldCheck, RefreshCw, Clock, Key, Calendar, Activity, X, Search,
-    Filter, Users, CheckCircle2, AlertCircle, Copy, Check, UserCheck, BookOpen, LayoutGrid, List
+    Filter, Users, CheckCircle2, AlertCircle, Copy, Check, UserCheck, BookOpen, LayoutGrid, List, Edit3
 } from 'lucide-react';
 
 const SecurityToken = () => {
@@ -276,6 +276,27 @@ const SecurityToken = () => {
             fetchExamsAndMonitoring(selectedEventId);
         } catch (err) {
             alert('Gagal refresh token');
+        }
+    };
+
+    const handleManualToken = async (id, currentToken) => {
+        const input = window.prompt('Masukkan token manual baru (maks. 20 karakter):', currentToken || '');
+        if (input === null) return;
+        const clean = input.trim().toUpperCase();
+        if (!clean) {
+            alert('Token tidak boleh kosong.');
+            return;
+        }
+        if (clean.length > 20) {
+            alert('Token maksimal 20 karakter.');
+            return;
+        }
+        try {
+            await axios.put(`/api/exam/ujian-mapel/${id}/token`, { token: clean }, { headers });
+            alert(`Token berhasil diubah menjadi: ${clean}`);
+            fetchExamsAndMonitoring(selectedEventId);
+        } catch (err) {
+            alert('Gagal mengubah token manual: ' + (err.response?.data?.message || err.message));
         }
     };
 
@@ -633,9 +654,16 @@ const SecurityToken = () => {
                                 {copiedTokenId === currentActiveExam.id ? <Check size={16} color="#22c55e" /> : <Copy size={16} />}
                             </button>
                             <button
+                                onClick={() => handleManualToken(currentActiveExam.id, currentActiveExam.token)}
+                                style={{ background: '#f59e0b', border: 'none', color: 'white', padding: '8px', borderRadius: '8px', cursor: 'pointer' }}
+                                title="Ubah Token Manual"
+                            >
+                                <Edit3 size={16} />
+                            </button>
+                            <button
                                 onClick={() => handleRefreshToken(currentActiveExam.id)}
                                 style={{ background: '#3b82f6', border: 'none', color: 'white', padding: '8px', borderRadius: '8px', cursor: 'pointer' }}
-                                title="Perbarui Token Baru"
+                                title="Acak Token Baru"
                             >
                                 <RefreshCw size={16} />
                             </button>
@@ -1128,9 +1156,16 @@ const SecurityToken = () => {
                                                             {copiedTokenId === exam.id ? <Check size={14} color="#16a34a" /> : <Copy size={14} />}
                                                         </button>
                                                         <button
+                                                            onClick={() => handleManualToken(exam.id, exam.token)}
+                                                            className="btn-table-action"
+                                                            title="Ubah Token Manual"
+                                                        >
+                                                            <Edit3 size={14} />
+                                                        </button>
+                                                        <button
                                                             onClick={() => handleRefreshToken(exam.id)}
                                                             className="btn-table-action"
-                                                            title="Buat Token Baru"
+                                                            title="Acak Token Baru"
                                                         >
                                                             <RefreshCw size={14} />
                                                         </button>

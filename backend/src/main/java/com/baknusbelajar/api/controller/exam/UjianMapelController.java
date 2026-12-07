@@ -132,9 +132,20 @@ public class UjianMapelController {
     }
 
     @PostMapping("/{id}/refresh-token")
-    @PreAuthorize("hasAnyRole('ADMIN', 'TU', 'GURU')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TU', 'GURU', 'CO_ADMIN')")
     public ResponseEntity<UjianMapelDTO> refreshToken(@PathVariable Long id) {
         return ResponseEntity.ok(ujianMapelService.refreshToken(id));
+    }
+
+    @PutMapping("/{id}/token")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TU', 'GURU', 'CO_ADMIN')")
+    public ResponseEntity<?> updateTokenManual(@PathVariable Long id, @RequestBody java.util.Map<String, String> body) {
+        try {
+            String customToken = body != null ? body.get("token") : null;
+            return ResponseEntity.ok(ujianMapelService.updateTokenManual(id, customToken));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(java.util.Map.of("message", e.getMessage()));
+        }
     }
 
     @PostMapping("/event/{eventId}/refresh-all-tokens")
