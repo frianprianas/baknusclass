@@ -30,6 +30,7 @@ const SecurityToken = () => {
     const currentActiveExamRef = useRef(null);
     const selectedMapelFilterRef = useRef('ALL');
     const wakeLockRef = useRef(null);
+    const lastSpokenAtRef = useRef(0);
 
     // Filters
     const getTodayLocalDateStr = () => {
@@ -596,9 +597,12 @@ const SecurityToken = () => {
         }
     };
 
-    const buildAnnouncementText = () => {
+    const buildAnnouncementText = (remainingMinutes = null) => {
         const s = kpiStatsRef.current || { total: 0, online: 0, selesai: 0 };
-        return `Informasi ujian. Siswa yang sedang online mengerjakan berjumlah ${s.online} orang, dan yang sudah selesai berjumlah ${s.selesai} orang dari total ${s.total} peserta.`;
+        const prefix = (remainingMinutes !== null && remainingMinutes > 0 && remainingMinutes <= 10)
+            ? `Perhatian, sisa waktu ujian ${remainingMinutes} menit. `
+            : 'Informasi ujian. ';
+        return `${prefix}Siswa yang sedang online mengerjakan berjumlah ${s.online} orang, dan yang sudah selesai berjumlah ${s.selesai} orang dari total ${s.total} peserta.`;
     };
 
     useEffect(() => {
@@ -610,6 +614,7 @@ const SecurityToken = () => {
                 wakeLockRef.current.release().catch(() => {});
                 wakeLockRef.current = null;
             }
+            lastSpokenAtRef.current = 0;
             return;
         }
 
@@ -618,36 +623,57 @@ const SecurityToken = () => {
             navigator.wakeLock.request('screen').then(wl => { wakeLockRef.current = wl; }).catch(() => {});
         }
 
-        // Putar langsung saat diaktifkan agar proktor mendengar konfirmasi & membuka izin audio browser
-        speakAnnouncement(buildAnnouncementText());
-
-        const intervalMs = Math.max(1, Number(voiceIntervalMinutes) || 5) * 60 * 1000;
-        const timer = setInterval(() => {
-            const now = new Date();
+        const getLatestEndTime = () => {
             const mapelFilter = selectedMapelFilterRef.current;
             const activeExam = currentActiveExamRef.current;
             const examList = filteredExamsRef.current || [];
 
-            let latestEndTime = null;
             if (mapelFilter !== 'ALL' && activeExam?.waktuSelesai) {
-                latestEndTime = new Date(activeExam.waktuSelesai);
-            } else if (examList.length > 0) {
+                return new Date(activeExam.waktuSelesai);
+            }
+            if (examList.length > 0) {
                 const endDates = examList
                     .map(e => e.waktuSelesai ? new Date(e.waktuSelesai) : null)
                     .filter(d => d && !isNaN(d.getTime()));
                 if (endDates.length > 0) {
-                    latestEndTime = new Date(Math.max(...endDates.map(d => d.getTime())));
+                    return new Date(Math.max(...endDates.map(d => d.getTime())));
+                }
+            }
+            return null;
+        };
+
+        // Putar langsung saat diaktifkan agar proktor mendengar konfirmasi & membuka izin audio browser
+        const initialEnd = getLatestEndTime();
+        const initialRemMin = initialEnd ? Math.ceil((initialEnd.getTime() - Date.now()) / 60000) : null;
+        speakAnnouncement(buildAnnouncementText(initialRemMin));
+        lastSpokenAtRef.current = Date.now();
+
+        // Loop cek tiap 15 detik: normal pakai interval pilihan (default 5 mnt), 10 menit terakhir otomatis jadi tiap 1 menit
+        const timer = setInterval(() => {
+            const nowMs = Date.now();
+            const latestEndTime = getLatestEndTime();
+
+            let remainingMs = null;
+            if (latestEndTime && !isNaN(latestEndTime.getTime())) {
+                remainingMs = latestEndTime.getTime() - nowMs;
+                if (remainingMs <= 0) {
+                    speakAnnouncement('Waktu ujian telah berakhir. Pengumuman suara otomatis dimatikan.');
+                    setVoiceEnabled(false);
+                    return;
                 }
             }
 
-            if (latestEndTime && !isNaN(latestEndTime.getTime()) && now > latestEndTime) {
-                speakAnnouncement('Waktu ujian telah berakhir. Pengumuman suara otomatis dimatikan.');
-                setVoiceEnabled(false);
-                return;
-            }
+            const isFinalTenMins = remainingMs !== null && remainingMs <= 10 * 60 * 1000;
+            const targetIntervalMs = isFinalTenMins
+                ? 60 * 1000
+                : Math.max(1, Number(voiceIntervalMinutes) || 5) * 60 * 1000;
 
-            speakAnnouncement(buildAnnouncementText());
-        }, intervalMs);
+            if (nowMs - lastSpokenAtRef.current >= targetIntervalMs) {
+                const remMin = remainingMs !== null ? Math.ceil(remainingMs / 60000) : null;
+                speakAnnouncement(buildAnnouncementText(remMin));
+                lastSpokenAtRef.current = nowMs;
+            }
+        }, 15000);
 
         return () => {
             clearInterval(timer);
@@ -708,10 +734,10 @@ const SecurityToken = () => {
                                 fontWeight: 700, fontSize: '0.82rem',
                                 background: voiceEnabled ? '#16a34a' : '#64748b', color: '#fff'
                             }}
-                            title="Aktifkan/Matikan pengumuman suara otomatis jumlah siswa online sampai ujian berakhir"
+                            title="Aktifkan pengumuman suara otomatis (normal sesuai interval, otomatis tiap 1 menit di 10 menit terakhir)"
                         >
                             {voiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-                            <span>{voiceEnabled ? `Suara ${voiceIntervalMinutes}m: ON` : 'Suara: OFF'}</span>
+                            <span>{voiceEnabled ? `Suara ${voiceIntervalMinutes}m→1m: ON` : 'Suara: OFF'}</span>
                         </button>
                         <select
                             value={voiceIntervalMinutes}

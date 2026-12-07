@@ -1,7 +1,18 @@
-export const APP_VERSION = '1.10';
-export const APP_RELEASE_DATE = '4 Desember 2026';
+export const APP_VERSION = '1.11';
+export const APP_RELEASE_DATE = '7 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.11',
+    type: 'Minor',
+    date: '7 Desember 2026',
+    title: 'Setting Kirim Nilai (Fonnte), Token Manual Co-Admin & Pengumuman Suara Proktor Adaptif',
+    changes: [
+      'Menambahkan menu Setting Kirim Nilai untuk mengirim link rekap nilai sementara (maks. 7 hari) ke WhatsApp guru via Fonnte secara otomatis 1 jam setelah ujian selesai dengan jeda anti-spam & fitur uji coba dummy.',
+      'Membuka akses Coba Ujian (simulasi CBT) untuk role GURU dan TU serta fitur ubah token manual oleh Co-Admin di halaman Pengawasan Ujian.',
+      'Menambahkan pengumuman suara proktor otomatis dengan fallback TTS untuk Chromium Raspberry Pi dan mode adaptif (tiap 5 menit normal, otomatis dipercepat menjadi tiap 1 menit pada 10 menit terakhir ujian).'
+    ]
+  },
   {
     version: '1.10',
     type: 'Minor',
