@@ -558,7 +558,59 @@ const SecurityToken = () => {
         selectedMapelFilterRef.current = selectedMapelFilter;
     }, [kpiStats, filteredExams, currentActiveExam, selectedMapelFilter]);
 
+    const playAirportChime = () => {
+        return new Promise((resolve) => {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) {
+                    resolve();
+                    return;
+                }
+                const ctx = new AudioCtx();
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 - E5 - G5 - C6
+                const step = 0.34;
+                notes.forEach((freq, idx) => {
+                    const start = ctx.currentTime + idx * step;
+                    const osc = ctx.createOscillator();
+                    const oscHarm = ctx.createOscillator();
+                    const gain = ctx.createGain();
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, start);
+                    oscHarm.type = 'triangle';
+                    oscHarm.frequency.setValueAtTime(freq * 2, start);
+
+                    gain.gain.setValueAtTime(0.0001, start);
+                    gain.gain.exponentialRampToValueAtTime(0.22, start + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.15);
+
+                    const harmGain = ctx.createGain();
+                    harmGain.gain.setValueAtTime(0.03, start);
+                    harmGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.5);
+
+                    osc.connect(gain);
+                    oscHarm.connect(harmGain);
+                    harmGain.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    osc.start(start);
+                    oscHarm.start(start);
+                    osc.stop(start + 1.2);
+                    oscHarm.stop(start + 0.55);
+                });
+                setTimeout(() => {
+                    ctx.close().catch(() => {});
+                    resolve();
+                }, 2000);
+            } catch (e) {
+                resolve();
+            }
+        });
+    };
+
     const speakAnnouncement = async (text) => {
+        await playAirportChime();
+
         try {
             if ('speechSynthesis' in window) {
                 const voices = window.speechSynthesis.getVoices() || [];
@@ -579,14 +631,20 @@ const SecurityToken = () => {
 
         // Fallback MP3 TTS dari server (berguna untuk Chromium Raspberry Pi yang tidak punya voice id-ID)
         try {
-            const resp = await axios.get(`/api/tts/speak?text=${encodeURIComponent(text)}`, {
-                headers,
-                responseType: 'blob'
-            });
-            const blobUrl = URL.createObjectURL(resp.data);
-            const audio = new Audio(blobUrl);
-            audio.onended = () => URL.revokeObjectURL(blobUrl);
-            await audio.play();
+            const chunks = text.split(/(?<=[.])\s+/).map(s => s.trim()).filter(Boolean);
+            for (const chunk of chunks) {
+                const resp = await axios.get(`/api/tts/speak?text=${encodeURIComponent(chunk)}`, {
+                    headers,
+                    responseType: 'blob'
+                });
+                const blobUrl = URL.createObjectURL(resp.data);
+                await new Promise((resolve) => {
+                    const audio = new Audio(blobUrl);
+                    audio.onended = () => { URL.revokeObjectURL(blobUrl); resolve(); };
+                    audio.onerror = () => { URL.revokeObjectURL(blobUrl); resolve(); };
+                    audio.play().catch(() => { URL.revokeObjectURL(blobUrl); resolve(); });
+                });
+            }
         } catch (e) {
             if ('speechSynthesis' in window) {
                 window.speechSynthesis.cancel();
@@ -597,12 +655,27 @@ const SecurityToken = () => {
         }
     };
 
+    const resolveAnnouncementMapel = () => {
+        if (selectedMapelFilterRef.current !== 'ALL') {
+            return currentActiveExamRef.current?.namaMapel || 'Ujian';
+        }
+        return currentActiveExamRef.current?.namaMapel || 'Semua Mata Pelajaran';
+    };
+
     const buildAnnouncementText = (remainingMinutes = null) => {
-        const s = kpiStatsRef.current || { total: 0, online: 0, selesai: 0 };
-        const prefix = (remainingMinutes !== null && remainingMinutes > 0 && remainingMinutes <= 10)
-            ? `Perhatian, sisa waktu ujian ${remainingMinutes} menit. `
-            : 'Informasi ujian. ';
-        return `${prefix}Siswa yang sedang online mengerjakan berjumlah ${s.online} orang, dan yang sudah selesai berjumlah ${s.selesai} orang dari total ${s.total} peserta.`;
+        const s = kpiStatsRef.current || { total: 0, sedang: 0, online: 0, selesai: 0 };
+        const mapelName = resolveAnnouncementMapel();
+        const sedangCount = s.sedang || 0;
+        const offlineCount = Math.max(0, sedangCount - (s.online || 0));
+
+        const timePrefix = (remainingMinutes !== null && remainingMinutes > 0 && remainingMinutes <= 10)
+            ? `Sisa waktu ujian ${remainingMinutes} menit. `
+            : '';
+        const offlinePart = offlineCount > 0
+            ? ` Terdapat ${offlineCount} orang siswa yang offline, mohon panitia untuk memantaunya.`
+            : '';
+
+        return `${timePrefix}Mata Pelajaran ${mapelName}, Siswa yang sedang mengerjakan berjumlah ${sedangCount} orang.${offlinePart} Sistem Ujian Baknus klas, adalah bagian dari Sistem Terintegrasi baknus aidi.`;
     };
 
     useEffect(() => {
@@ -657,7 +730,8 @@ const SecurityToken = () => {
             if (latestEndTime && !isNaN(latestEndTime.getTime())) {
                 remainingMs = latestEndTime.getTime() - nowMs;
                 if (remainingMs <= 0) {
-                    speakAnnouncement('Waktu ujian telah berakhir. Pengumuman suara otomatis dimatikan.');
+                    const mapelName = resolveAnnouncementMapel();
+                    speakAnnouncement(`Perhatian. Mata Pelajaran ${mapelName}, waktu ujian telah berakhir. Pengumuman suara otomatis dimatikan. Sistem Ujian Baknus klas, adalah bagian dari Sistem Terintegrasi baknus aidi.`);
                     setVoiceEnabled(false);
                     return;
                 }

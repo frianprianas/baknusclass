@@ -1,7 +1,18 @@
-export const APP_VERSION = '1.11';
+export const APP_VERSION = '1.12';
 export const APP_RELEASE_DATE = '7 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.12',
+    type: 'Minor',
+    date: '7 Desember 2026',
+    title: 'Chime Bandara & Format Baru Pengumuman Suara Proktor',
+    changes: [
+      'Menambahkan nada pembuka chime ala bandara (Web Audio API) sebelum pengumuman suara proktor diputar.',
+      'Memfokuskan pengumuman suara pada nama Mata Pelajaran, jumlah siswa yang sedang mengerjakan, jumlah siswa offline untuk dipantau panitia, serta penutup BaknusClass / baknus.id.',
+      'Tetap otomatis berhenti dengan pengumuman penutup saat waktu ujian berakhir.'
+    ]
+  },
   {
     version: '1.11',
     type: 'Minor',
