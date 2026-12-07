@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
 import {
     ShieldCheck, RefreshCw, Clock, Key, Calendar, Activity, X, Search,
-    Filter, Users, CheckCircle2, AlertCircle, Copy, Check, UserCheck, BookOpen, LayoutGrid, List, Edit3
+    Filter, Users, CheckCircle2, AlertCircle, Copy, Check, UserCheck, BookOpen, LayoutGrid, List, Edit3, Volume2, VolumeX
 } from 'lucide-react';
 
 const SecurityToken = () => {
@@ -21,6 +21,15 @@ const SecurityToken = () => {
     const [monitoringFetchedAt, setMonitoringFetchedAt] = useState(Date.now());
     const [nowTick, setNowTick] = useState(Date.now());
     const isRefreshingRef = useRef(false);
+
+    // Voice announcement state (Proktor / Raspberry Pi compatible)
+    const [voiceEnabled, setVoiceEnabled] = useState(false);
+    const [voiceIntervalMinutes, setVoiceIntervalMinutes] = useState(5);
+    const kpiStatsRef = useRef({ total: 0, belumMulai: 0, sedang: 0, selesai: 0, online: 0 });
+    const filteredExamsRef = useRef([]);
+    const currentActiveExamRef = useRef(null);
+    const selectedMapelFilterRef = useRef('ALL');
+    const wakeLockRef = useRef(null);
 
     // Filters
     const getTodayLocalDateStr = () => {
@@ -541,6 +550,114 @@ const SecurityToken = () => {
         ? exams.find(e => e.id == selectedMapelFilter)
         : (filteredExams[0] || exams[0]);
 
+    useEffect(() => {
+        kpiStatsRef.current = kpiStats;
+        filteredExamsRef.current = filteredExams;
+        currentActiveExamRef.current = currentActiveExam;
+        selectedMapelFilterRef.current = selectedMapelFilter;
+    }, [kpiStats, filteredExams, currentActiveExam, selectedMapelFilter]);
+
+    const speakAnnouncement = async (text) => {
+        try {
+            if ('speechSynthesis' in window) {
+                const voices = window.speechSynthesis.getVoices() || [];
+                const idVoice = voices.find(v => (v.lang || '').toLowerCase().startsWith('id'));
+                if (idVoice) {
+                    window.speechSynthesis.cancel();
+                    const utter = new SpeechSynthesisUtterance(text);
+                    utter.voice = idVoice;
+                    utter.lang = 'id-ID';
+                    utter.rate = 0.95;
+                    window.speechSynthesis.speak(utter);
+                    return;
+                }
+            }
+        } catch (e) {
+            console.warn('speechSynthesis error, falling back to server TTS', e);
+        }
+
+        // Fallback MP3 TTS dari server (berguna untuk Chromium Raspberry Pi yang tidak punya voice id-ID)
+        try {
+            const resp = await axios.get(`/api/tts/speak?text=${encodeURIComponent(text)}`, {
+                headers,
+                responseType: 'blob'
+            });
+            const blobUrl = URL.createObjectURL(resp.data);
+            const audio = new Audio(blobUrl);
+            audio.onended = () => URL.revokeObjectURL(blobUrl);
+            await audio.play();
+        } catch (e) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utter = new SpeechSynthesisUtterance(text);
+                utter.lang = 'id-ID';
+                window.speechSynthesis.speak(utter);
+            }
+        }
+    };
+
+    const buildAnnouncementText = () => {
+        const s = kpiStatsRef.current || { total: 0, online: 0, selesai: 0 };
+        return `Informasi ujian. Siswa yang sedang online mengerjakan berjumlah ${s.online} orang, dan yang sudah selesai berjumlah ${s.selesai} orang dari total ${s.total} peserta.`;
+    };
+
+    useEffect(() => {
+        if (!voiceEnabled) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+            if (wakeLockRef.current) {
+                wakeLockRef.current.release().catch(() => {});
+                wakeLockRef.current = null;
+            }
+            return;
+        }
+
+        // Cegah layar sleep selama pengumuman suara aktif (jika browser mendukung Wake Lock)
+        if ('wakeLock' in navigator) {
+            navigator.wakeLock.request('screen').then(wl => { wakeLockRef.current = wl; }).catch(() => {});
+        }
+
+        // Putar langsung saat diaktifkan agar proktor mendengar konfirmasi & membuka izin audio browser
+        speakAnnouncement(buildAnnouncementText());
+
+        const intervalMs = Math.max(1, Number(voiceIntervalMinutes) || 5) * 60 * 1000;
+        const timer = setInterval(() => {
+            const now = new Date();
+            const mapelFilter = selectedMapelFilterRef.current;
+            const activeExam = currentActiveExamRef.current;
+            const examList = filteredExamsRef.current || [];
+
+            let latestEndTime = null;
+            if (mapelFilter !== 'ALL' && activeExam?.waktuSelesai) {
+                latestEndTime = new Date(activeExam.waktuSelesai);
+            } else if (examList.length > 0) {
+                const endDates = examList
+                    .map(e => e.waktuSelesai ? new Date(e.waktuSelesai) : null)
+                    .filter(d => d && !isNaN(d.getTime()));
+                if (endDates.length > 0) {
+                    latestEndTime = new Date(Math.max(...endDates.map(d => d.getTime())));
+                }
+            }
+
+            if (latestEndTime && !isNaN(latestEndTime.getTime()) && now > latestEndTime) {
+                speakAnnouncement('Waktu ujian telah berakhir. Pengumuman suara otomatis dimatikan.');
+                setVoiceEnabled(false);
+                return;
+            }
+
+            speakAnnouncement(buildAnnouncementText());
+        }, intervalMs);
+
+        return () => {
+            clearInterval(timer);
+            if (wakeLockRef.current) {
+                wakeLockRef.current.release().catch(() => {});
+                wakeLockRef.current = null;
+            }
+        };
+    }, [voiceEnabled, voiceIntervalMinutes]);
+
     return (
         <div className="security-token animate-fade-in">
             {/* PAGE HEADER */}
@@ -580,6 +697,45 @@ const SecurityToken = () => {
                         <Activity size={16} className={autoRefresh ? 'pulse-icon' : ''} />
                         <span>{autoRefresh ? 'Live 15s' : 'Auto Off'}</span>
                     </button>
+
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: voiceEnabled ? '#dcfce7' : '#f1f5f9', padding: '4px 6px', borderRadius: '10px', border: `1px solid ${voiceEnabled ? '#86efac' : '#cbd5e1'}` }}>
+                        <button
+                            type="button"
+                            onClick={() => setVoiceEnabled(!voiceEnabled)}
+                            style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                padding: '6px 10px', borderRadius: '8px', border: 'none', cursor: 'pointer',
+                                fontWeight: 700, fontSize: '0.82rem',
+                                background: voiceEnabled ? '#16a34a' : '#64748b', color: '#fff'
+                            }}
+                            title="Aktifkan/Matikan pengumuman suara otomatis jumlah siswa online sampai ujian berakhir"
+                        >
+                            {voiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                            <span>{voiceEnabled ? `Suara ${voiceIntervalMinutes}m: ON` : 'Suara: OFF'}</span>
+                        </button>
+                        <select
+                            value={voiceIntervalMinutes}
+                            onChange={(e) => setVoiceIntervalMinutes(Number(e.target.value))}
+                            style={{ padding: '5px 4px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.78rem', fontWeight: 600, background: '#fff' }}
+                            title="Interval pengumuman suara"
+                        >
+                            <option value={1}>1 mnt</option>
+                            <option value={3}>3 mnt</option>
+                            <option value={5}>5 mnt</option>
+                            <option value={10}>10 mnt</option>
+                        </select>
+                        <button
+                            type="button"
+                            onClick={() => speakAnnouncement(buildAnnouncementText())}
+                            style={{
+                                padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1',
+                                background: '#fff', color: '#334155', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'
+                            }}
+                            title="Tes putar suara sekarang"
+                        >
+                            Tes
+                        </button>
+                    </div>
 
                     <button
                         className="btn-refresh-manual"
