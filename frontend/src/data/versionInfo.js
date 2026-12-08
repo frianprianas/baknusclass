@@ -1,7 +1,16 @@
-export const APP_VERSION = '1.15';
+export const APP_VERSION = '1.16';
 export const APP_RELEASE_DATE = '8 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.16',
+    type: 'Minor',
+    date: '8 Desember 2026',
+    title: 'Proteksi Kirim Nilai WA Jika Peserta Kosong atau Semua Belum Ujian',
+    changes: [
+      'Menambahkan validasi pada layanan Kirim Nilai (otomatis maupun manual) agar tidak mengirim pesan WhatsApp jika ujian tidak memiliki peserta atau seluruh peserta masih berstatus BELUM ujian.'
+    ]
+  },
   {
     version: '1.15',
     type: 'Minor',

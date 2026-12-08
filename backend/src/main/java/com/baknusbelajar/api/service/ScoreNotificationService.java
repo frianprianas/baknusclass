@@ -169,7 +169,10 @@ public class ScoreNotificationService {
                 }
 
                 try {
-                    sendScoreLinkForExam(ujian.getId(), null, true);
+                    Map<String, Object> res = sendScoreLinkForExam(ujian.getId(), null, true);
+                    if ("SKIPPED".equals(res.get("status"))) {
+                        continue;
+                    }
                     // Anti-spam pacing: kirim maksimal 1 ujian per siklus agar tidak dianggap blast oleh WhatsApp
                     return;
                 } catch (Exception ex) {
@@ -231,6 +234,25 @@ public class ScoreNotificationService {
         UjianMapel ujian = ujianMapelRepository.findById(ujianId)
                 .orElseThrow(() -> new RuntimeException("Ujian tidak ditemukan"));
 
+        List<ExamPesertaDTO> peserta = ujianMapelService.getPesertaUjian(ujianId, null, null);
+        boolean noPeserta = (peserta == null || peserta.isEmpty());
+        boolean allBelum = !noPeserta && peserta.stream()
+                .allMatch(p -> p.getStatus() == null || "BELUM".equalsIgnoreCase(p.getStatus().trim()));
+
+        if (noPeserta || allBelum) {
+            String reason = noPeserta
+                    ? "Data peserta ujian kosong"
+                    : "Seluruh peserta (" + peserta.size() + " siswa) masih berstatus BELUM ujian";
+            if (isAuto) {
+                log.info("Auto-send skipped for ujianId={} ({}): {}", ujianId, ujian.getMapel() != null ? ujian.getMapel().getNamaMapel() : "-", reason);
+                Map<String, Object> skipped = new LinkedHashMap<>();
+                skipped.put("status", "SKIPPED");
+                skipped.put("reason", reason);
+                return skipped;
+            }
+            throw new RuntimeException("Pengiriman WA dibatalkan: " + reason + ".");
+        }
+
         String rawPhone = (overridePhone != null && !overridePhone.trim().isEmpty())
                 ? overridePhone.trim()
                 : resolveGuruPhone(ujian);
@@ -252,7 +274,6 @@ public class ScoreNotificationService {
         String namaEvent = ujian.getEventUjian() != null ? ujian.getEventUjian().getNamaEvent() : "-";
         String kelasText = resolveKelasText(ujian);
 
-        List<ExamPesertaDTO> peserta = ujianMapelService.getPesertaUjian(ujianId, null, null);
         long totalSelesai = peserta.stream().filter(p -> "SUDAH".equalsIgnoreCase(p.getStatus())).count();
 
         String formattedMessage = formatMessage(
