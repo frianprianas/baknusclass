@@ -31,6 +31,7 @@ const SecurityToken = () => {
     const selectedMapelFilterRef = useRef('ALL');
     const wakeLockRef = useRef(null);
     const lastSpokenAtRef = useRef(0);
+    const audioCtxRef = useRef(null);
 
     // Filters
     const getTodayLocalDateStr = () => {
@@ -558,15 +559,30 @@ const SecurityToken = () => {
         selectedMapelFilterRef.current = selectedMapelFilter;
     }, [kpiStats, filteredExams, currentActiveExam, selectedMapelFilter]);
 
+    const ensureAudioContext = () => {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+                audioCtxRef.current = new AudioCtx();
+            }
+            if (audioCtxRef.current.state === 'suspended') {
+                audioCtxRef.current.resume().catch(() => {});
+            }
+            return audioCtxRef.current;
+        } catch (e) {
+            return null;
+        }
+    };
+
     const playAirportChime = () => {
         return new Promise((resolve) => {
             try {
-                const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                if (!AudioCtx) {
+                const ctx = ensureAudioContext();
+                if (!ctx) {
                     resolve();
                     return;
                 }
-                const ctx = new AudioCtx();
                 const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 - E5 - G5 - C6
                 const step = 0.34;
                 notes.forEach((freq, idx) => {
@@ -599,12 +615,27 @@ const SecurityToken = () => {
                     oscHarm.stop(start + 0.55);
                 });
                 setTimeout(() => {
-                    ctx.close().catch(() => {});
                     resolve();
                 }, 2000);
             } catch (e) {
                 resolve();
             }
+        });
+    };
+
+    const playBufferOnAudioCtx = async (arrayBuffer) => {
+        const ctx = ensureAudioContext();
+        if (!ctx) throw new Error('No AudioContext');
+        if (ctx.state === 'suspended') {
+            await ctx.resume();
+        }
+        const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+        await new Promise((resolve) => {
+            const source = ctx.createBufferSource();
+            source.buffer = decoded;
+            source.connect(ctx.destination);
+            source.onended = resolve;
+            source.start(0);
         });
     };
 
@@ -629,21 +660,25 @@ const SecurityToken = () => {
             console.warn('speechSynthesis error, falling back to server TTS', e);
         }
 
-        // Fallback MP3 TTS dari server (berguna untuk Chromium Raspberry Pi yang tidak punya voice id-ID)
+        // Fallback TTS dari server lewat AudioContext (lolos autoplay block di Firefox & Chromium Raspberry Pi)
         try {
             const chunks = text.split(/(?<=[.])\s+/).map(s => s.trim()).filter(Boolean);
             for (const chunk of chunks) {
                 const resp = await axios.get(`/api/tts/speak?text=${encodeURIComponent(chunk)}`, {
                     headers,
-                    responseType: 'blob'
+                    responseType: 'arraybuffer'
                 });
-                const blobUrl = URL.createObjectURL(resp.data);
-                await new Promise((resolve) => {
-                    const audio = new Audio(blobUrl);
-                    audio.onended = () => { URL.revokeObjectURL(blobUrl); resolve(); };
-                    audio.onerror = () => { URL.revokeObjectURL(blobUrl); resolve(); };
-                    audio.play().catch(() => { URL.revokeObjectURL(blobUrl); resolve(); });
-                });
+                try {
+                    await playBufferOnAudioCtx(resp.data);
+                } catch (ctxErr) {
+                    const blobUrl = URL.createObjectURL(new Blob([resp.data], { type: 'audio/mpeg' }));
+                    await new Promise((resolve) => {
+                        const audio = new Audio(blobUrl);
+                        audio.onended = () => { URL.revokeObjectURL(blobUrl); resolve(); };
+                        audio.onerror = () => { URL.revokeObjectURL(blobUrl); resolve(); };
+                        audio.play().catch(() => { URL.revokeObjectURL(blobUrl); resolve(); });
+                    });
+                }
             }
         } catch (e) {
             if ('speechSynthesis' in window) {
@@ -801,7 +836,10 @@ const SecurityToken = () => {
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: voiceEnabled ? '#dcfce7' : '#f1f5f9', padding: '4px 6px', borderRadius: '10px', border: `1px solid ${voiceEnabled ? '#86efac' : '#cbd5e1'}` }}>
                         <button
                             type="button"
-                            onClick={() => setVoiceEnabled(!voiceEnabled)}
+                            onClick={() => {
+                                ensureAudioContext();
+                                setVoiceEnabled(!voiceEnabled);
+                            }}
                             style={{
                                 display: 'inline-flex', alignItems: 'center', gap: '6px',
                                 padding: '6px 10px', borderRadius: '8px', border: 'none', cursor: 'pointer',
@@ -826,7 +864,10 @@ const SecurityToken = () => {
                         </select>
                         <button
                             type="button"
-                            onClick={() => speakAnnouncement(buildAnnouncementText())}
+                            onClick={() => {
+                                ensureAudioContext();
+                                speakAnnouncement(buildAnnouncementText());
+                            }}
                             style={{
                                 padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1',
                                 background: '#fff', color: '#334155', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer'

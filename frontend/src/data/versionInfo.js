@@ -1,7 +1,17 @@
-export const APP_VERSION = '1.12';
-export const APP_RELEASE_DATE = '7 Desember 2026';
+export const APP_VERSION = '1.13';
+export const APP_RELEASE_DATE = '8 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.13',
+    type: 'Minor',
+    date: '8 Desember 2026',
+    title: 'Perbaikan AudioContext & Multi-Provider TTS untuk Raspberry Pi (Chromium & Firefox)',
+    changes: [
+      'Memperbaiki blokir autoplay di Firefox & Chromium Raspberry Pi dengan memakai AudioContext persisten yang di-unlock saat klik tombol.',
+      'Menambah multi-provider Google TTS + fallback lokal espeak-ng/espeak di backend /api/tts/speak.'
+    ]
+  },
   {
     version: '1.12',
     type: 'Minor',
