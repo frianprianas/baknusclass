@@ -1,7 +1,16 @@
-export const APP_VERSION = '1.13';
+export const APP_VERSION = '1.14';
 export const APP_RELEASE_DATE = '8 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.14',
+    type: 'Minor',
+    date: '8 Desember 2026',
+    title: 'Filter Pengumuman Suara Khusus Ujian yang Masih Berlangsung',
+    changes: [
+      'Menyaring pengumuman suara proktor agar hanya membacakan mata pelajaran dan data siswa dari ujian yang masih aktif/berlangsung saat ini (ujian sesi sebelumnya yang sudah selesai tidak ikut dibacakan).'
+    ]
+  },
   {
     version: '1.13',
     type: 'Minor',

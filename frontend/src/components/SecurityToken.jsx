@@ -27,6 +27,7 @@ const SecurityToken = () => {
     const [voiceIntervalMinutes, setVoiceIntervalMinutes] = useState(5);
     const kpiStatsRef = useRef({ total: 0, belumMulai: 0, sedang: 0, selesai: 0, online: 0 });
     const filteredExamsRef = useRef([]);
+    const dateFilteredMonitoringDataRef = useRef([]);
     const currentActiveExamRef = useRef(null);
     const selectedMapelFilterRef = useRef('ALL');
     const wakeLockRef = useRef(null);
@@ -555,9 +556,10 @@ const SecurityToken = () => {
     useEffect(() => {
         kpiStatsRef.current = kpiStats;
         filteredExamsRef.current = filteredExams;
+        dateFilteredMonitoringDataRef.current = dateFilteredMonitoringData;
         currentActiveExamRef.current = currentActiveExam;
         selectedMapelFilterRef.current = selectedMapelFilter;
-    }, [kpiStats, filteredExams, currentActiveExam, selectedMapelFilter]);
+    }, [kpiStats, filteredExams, dateFilteredMonitoringData, currentActiveExam, selectedMapelFilter]);
 
     const ensureAudioContext = () => {
         try {
@@ -690,19 +692,60 @@ const SecurityToken = () => {
         }
     };
 
-    const resolveAnnouncementMapel = () => {
-        if (selectedMapelFilterRef.current !== 'ALL') {
-            return currentActiveExamRef.current?.namaMapel || 'Ujian';
-        }
-        return currentActiveExamRef.current?.namaMapel || 'Semua Mata Pelajaran';
+    const getActiveExamsSnapshot = (nowMs = Date.now()) => {
+        const mapelFilter = selectedMapelFilterRef.current;
+        const candidates = (mapelFilter !== 'ALL' && currentActiveExamRef.current)
+            ? [currentActiveExamRef.current]
+            : (filteredExamsRef.current || []);
+
+        const active = candidates.filter(ex => {
+            if (!ex || ex.statusAktif === false) return false;
+            const startMs = ex.waktuMulai ? new Date(ex.waktuMulai).getTime() : NaN;
+            const endMs = ex.waktuSelesai ? new Date(ex.waktuSelesai).getTime() : NaN;
+            if (isNaN(startMs) || isNaN(endMs)) return false;
+            return nowMs >= startMs && nowMs <= endMs;
+        });
+
+        const hasUpcoming = candidates.some(ex => {
+            if (!ex || ex.statusAktif === false) return false;
+            const startMs = ex.waktuMulai ? new Date(ex.waktuMulai).getTime() : NaN;
+            return !isNaN(startMs) && startMs > nowMs;
+        });
+
+        return { active, hasUpcoming };
     };
 
-    const buildAnnouncementText = (remainingMinutes = null) => {
-        const s = kpiStatsRef.current || { total: 0, sedang: 0, online: 0, selesai: 0 };
-        const mapelName = resolveAnnouncementMapel();
-        const sedangCount = s.sedang || 0;
-        const offlineCount = Math.max(0, sedangCount - (s.online || 0));
+    const buildAnnouncementText = (isManualTest = false) => {
+        const nowMs = Date.now();
+        const { active } = getActiveExamsSnapshot(nowMs);
 
+        if (active.length === 0) {
+            if (isManualTest) {
+                return 'Saat ini tidak ada mata pelajaran ujian yang sedang berlangsung. Sistem Ujian Baknus klas, adalah bagian dari Sistem Terintegrasi baknus aidi.';
+            }
+            return null;
+        }
+
+        const activeIds = new Set(active.map(e => e.id));
+        const rows = (dateFilteredMonitoringDataRef.current || []).filter(item => activeIds.has(item.ujianId));
+
+        let sedangCount = 0;
+        let onlineCount = 0;
+        rows.forEach(item => {
+            if (!item.isFinished && (item.isOnline || item.waktuMulai)) {
+                sedangCount++;
+                if (item.isOnline) {
+                    onlineCount++;
+                }
+            }
+        });
+        const offlineCount = Math.max(0, sedangCount - onlineCount);
+
+        const endTimes = active.map(e => new Date(e.waktuSelesai).getTime()).filter(t => !isNaN(t));
+        const minRemainingMs = endTimes.length > 0 ? Math.min(...endTimes.map(t => t - nowMs)) : null;
+        const remainingMinutes = minRemainingMs !== null ? Math.ceil(minRemainingMs / 60000) : null;
+
+        const mapelLabel = active.map(e => e.namaMapel).filter(Boolean).join(', ') || 'Ujian';
         const timePrefix = (remainingMinutes !== null && remainingMinutes > 0 && remainingMinutes <= 10)
             ? `Sisa waktu ujian ${remainingMinutes} menit. `
             : '';
@@ -710,7 +753,7 @@ const SecurityToken = () => {
             ? ` Terdapat ${offlineCount} orang siswa yang offline, mohon panitia untuk memantaunya.`
             : '';
 
-        return `${timePrefix}Mata Pelajaran ${mapelName}, Siswa yang sedang mengerjakan berjumlah ${sedangCount} orang.${offlinePart} Sistem Ujian Baknus klas, adalah bagian dari Sistem Terintegrasi baknus aidi.`;
+        return `${timePrefix}Mata Pelajaran ${mapelLabel}, Siswa yang sedang mengerjakan berjumlah ${sedangCount} orang.${offlinePart} Sistem Ujian Baknus klas, adalah bagian dari Sistem Terintegrasi baknus aidi.`;
     };
 
     useEffect(() => {
@@ -731,56 +774,39 @@ const SecurityToken = () => {
             navigator.wakeLock.request('screen').then(wl => { wakeLockRef.current = wl; }).catch(() => {});
         }
 
-        const getLatestEndTime = () => {
-            const mapelFilter = selectedMapelFilterRef.current;
-            const activeExam = currentActiveExamRef.current;
-            const examList = filteredExamsRef.current || [];
+        // Putar langsung saat diaktifkan jika ada ujian aktif
+        const initialText = buildAnnouncementText(true);
+        if (initialText) {
+            speakAnnouncement(initialText);
+            lastSpokenAtRef.current = Date.now();
+        }
 
-            if (mapelFilter !== 'ALL' && activeExam?.waktuSelesai) {
-                return new Date(activeExam.waktuSelesai);
-            }
-            if (examList.length > 0) {
-                const endDates = examList
-                    .map(e => e.waktuSelesai ? new Date(e.waktuSelesai) : null)
-                    .filter(d => d && !isNaN(d.getTime()));
-                if (endDates.length > 0) {
-                    return new Date(Math.max(...endDates.map(d => d.getTime())));
-                }
-            }
-            return null;
-        };
-
-        // Putar langsung saat diaktifkan agar proktor mendengar konfirmasi & membuka izin audio browser
-        const initialEnd = getLatestEndTime();
-        const initialRemMin = initialEnd ? Math.ceil((initialEnd.getTime() - Date.now()) / 60000) : null;
-        speakAnnouncement(buildAnnouncementText(initialRemMin));
-        lastSpokenAtRef.current = Date.now();
-
-        // Loop cek tiap 15 detik: normal pakai interval pilihan (default 5 mnt), 10 menit terakhir otomatis jadi tiap 1 menit
+        // Loop cek tiap 15 detik: hanya bacakan ujian yang masih aktif; 10 menit terakhir otomatis jadi tiap 1 menit
         const timer = setInterval(() => {
             const nowMs = Date.now();
-            const latestEndTime = getLatestEndTime();
+            const { active, hasUpcoming } = getActiveExamsSnapshot(nowMs);
 
-            let remainingMs = null;
-            if (latestEndTime && !isNaN(latestEndTime.getTime())) {
-                remainingMs = latestEndTime.getTime() - nowMs;
-                if (remainingMs <= 0) {
-                    const mapelName = resolveAnnouncementMapel();
-                    speakAnnouncement(`Perhatian. Mata Pelajaran ${mapelName}, waktu ujian telah berakhir. Pengumuman suara otomatis dimatikan. Sistem Ujian Baknus klas, adalah bagian dari Sistem Terintegrasi baknus aidi.`);
+            if (active.length === 0) {
+                if (!hasUpcoming) {
+                    speakAnnouncement('Perhatian, waktu ujian telah berakhir. Pengumuman suara otomatis dimatikan. Sistem Ujian Baknus klas, adalah bagian dari Sistem Terintegrasi baknus aidi.');
                     setVoiceEnabled(false);
-                    return;
                 }
+                return;
             }
 
-            const isFinalTenMins = remainingMs !== null && remainingMs <= 10 * 60 * 1000;
+            const endTimes = active.map(e => new Date(e.waktuSelesai).getTime()).filter(t => !isNaN(t));
+            const minRemainingMs = endTimes.length > 0 ? Math.min(...endTimes.map(t => t - nowMs)) : null;
+            const isFinalTenMins = minRemainingMs !== null && minRemainingMs <= 10 * 60 * 1000;
             const targetIntervalMs = isFinalTenMins
                 ? 60 * 1000
                 : Math.max(1, Number(voiceIntervalMinutes) || 5) * 60 * 1000;
 
             if (nowMs - lastSpokenAtRef.current >= targetIntervalMs) {
-                const remMin = remainingMs !== null ? Math.ceil(remainingMs / 60000) : null;
-                speakAnnouncement(buildAnnouncementText(remMin));
-                lastSpokenAtRef.current = nowMs;
+                const msg = buildAnnouncementText(false);
+                if (msg) {
+                    speakAnnouncement(msg);
+                    lastSpokenAtRef.current = nowMs;
+                }
             }
         }, 15000);
 
@@ -866,7 +892,7 @@ const SecurityToken = () => {
                             type="button"
                             onClick={() => {
                                 ensureAudioContext();
-                                speakAnnouncement(buildAnnouncementText());
+                                speakAnnouncement(buildAnnouncementText(true));
                             }}
                             style={{
                                 padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1',
