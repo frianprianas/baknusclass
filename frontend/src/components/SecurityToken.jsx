@@ -692,6 +692,13 @@ const SecurityToken = () => {
         }
     };
 
+    const parseWibMs = (val) => {
+        if (!val) return NaN;
+        const s = String(val).trim();
+        if (/([Zz]|[+-]\d{2}:\d{2})$/.test(s)) return new Date(s).getTime();
+        return new Date(s + '+07:00').getTime();
+    };
+
     const getActiveExamsSnapshot = (nowMs = Date.now()) => {
         const mapelFilter = selectedMapelFilterRef.current;
         const candidates = (mapelFilter !== 'ALL' && currentActiveExamRef.current)
@@ -700,15 +707,15 @@ const SecurityToken = () => {
 
         const active = candidates.filter(ex => {
             if (!ex || ex.statusAktif === false) return false;
-            const startMs = ex.waktuMulai ? new Date(ex.waktuMulai).getTime() : NaN;
-            const endMs = ex.waktuSelesai ? new Date(ex.waktuSelesai).getTime() : NaN;
+            const startMs = parseWibMs(ex.waktuMulai);
+            const endMs = parseWibMs(ex.waktuSelesai);
             if (isNaN(startMs) || isNaN(endMs)) return false;
             return nowMs >= startMs && nowMs <= endMs;
         });
 
         const hasUpcoming = candidates.some(ex => {
             if (!ex || ex.statusAktif === false) return false;
-            const startMs = ex.waktuMulai ? new Date(ex.waktuMulai).getTime() : NaN;
+            const startMs = parseWibMs(ex.waktuMulai);
             return !isNaN(startMs) && startMs > nowMs;
         });
 
@@ -741,7 +748,7 @@ const SecurityToken = () => {
         });
         const offlineCount = Math.max(0, sedangCount - onlineCount);
 
-        const endTimes = active.map(e => new Date(e.waktuSelesai).getTime()).filter(t => !isNaN(t));
+        const endTimes = active.map(e => parseWibMs(e.waktuSelesai)).filter(t => !isNaN(t));
         const minRemainingMs = endTimes.length > 0 ? Math.min(...endTimes.map(t => t - nowMs)) : null;
         const remainingMinutes = minRemainingMs !== null ? Math.ceil(minRemainingMs / 60000) : null;
 
@@ -794,7 +801,7 @@ const SecurityToken = () => {
                 return;
             }
 
-            const endTimes = active.map(e => new Date(e.waktuSelesai).getTime()).filter(t => !isNaN(t));
+            const endTimes = active.map(e => parseWibMs(e.waktuSelesai)).filter(t => !isNaN(t));
             const minRemainingMs = endTimes.length > 0 ? Math.min(...endTimes.map(t => t - nowMs)) : null;
             const isFinalTenMins = minRemainingMs !== null && minRemainingMs <= 10 * 60 * 1000;
             const targetIntervalMs = isFinalTenMins

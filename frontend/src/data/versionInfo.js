@@ -1,7 +1,16 @@
-export const APP_VERSION = '1.14';
+export const APP_VERSION = '1.15';
 export const APP_RELEASE_DATE = '8 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.15',
+    type: 'Minor',
+    date: '8 Desember 2026',
+    title: 'Perbaikan Parsing Zona Waktu WIB (+07:00) pada Pengumuman Suara Proktor',
+    changes: [
+      'Memastikan pengecekan jadwal ujian aktif pada pengumuman suara selalu menggunakan zona waktu WIB (+07:00) agar akurat di Raspberry Pi OS maupun perangkat dengan zona waktu berbeda.'
+    ]
+  },
   {
     version: '1.14',
     type: 'Minor',
