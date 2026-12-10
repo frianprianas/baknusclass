@@ -79,7 +79,7 @@ function App() {
           <Route path="/sync-siswa" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><SyncSiswa /></RoleRoute>} />
           <Route path="/cek-akun" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><CekAkun /></RoleRoute>} />
           <Route path="/setting-kirim-nilai" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><SettingKirimNilai /></RoleRoute>} />
-          <Route path="/app-version" element={<AppVersion />} />
+          <Route path="/app-version" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><AppVersion /></RoleRoute>} />
         </Route>
       </Routes>
     </Router>

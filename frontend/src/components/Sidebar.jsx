@@ -148,7 +148,7 @@ const Sidebar = ({ activePage, setActivePage }) => {
     { id: 'security', label: 'Token & Keamanan', icon: ShieldCheck, roles: ['ADMIN', 'TU'] },
     { id: 'kirim_nilai', label: 'Setting Kirim Nilai', icon: Send, roles: ['ADMIN', 'TU'] },
     { id: 'settings', label: 'Pengaturan', icon: Settings, roles: ['ADMIN'] },
-    { id: 'app-version', label: `Versi Aplikasi (v${APP_VERSION})`, icon: Info, roles: ['ADMIN', 'TU', 'GURU', 'SISWA'] },
+    { id: 'app-version', label: `Versi Aplikasi (v${APP_VERSION})`, icon: Info, roles: ['ADMIN', 'TU', 'GURU'] },
   ];
 
   const handleLogout = () => {

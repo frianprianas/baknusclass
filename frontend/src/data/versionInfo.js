@@ -1,7 +1,16 @@
-export const APP_VERSION = '1.17';
+export const APP_VERSION = '1.18';
 export const APP_RELEASE_DATE = '10 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.18',
+    type: 'Minor',
+    date: '10 Desember 2026',
+    title: 'Sembunyikan Detail Versi Aplikasi untuk Role Siswa',
+    changes: [
+      'Menyembunyikan menu Versi Aplikasi di sidebar dan membatasi akses route /app-version agar hanya dapat dibuka oleh ADMIN, TU, GURU, dan Co-Admin.'
+    ]
+  },
   {
     version: '1.17',
     type: 'Minor',
