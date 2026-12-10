@@ -1,7 +1,17 @@
-export const APP_VERSION = '1.16';
-export const APP_RELEASE_DATE = '8 Desember 2026';
+export const APP_VERSION = '1.17';
+export const APP_RELEASE_DATE = '10 Desember 2026';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.17',
+    type: 'Minor',
+    date: '10 Desember 2026',
+    title: 'Menu Baru Rekap Nilai Siswa (Cari per Event/Kelas/Nama & Export Excel)',
+    changes: [
+      'Menambahkan menu Rekap Nilai Siswa di bawah Koreksi & Nilai untuk mencari siswa berdasarkan Event, Kelas, dan Nama/NIS.',
+      'Menampilkan rekap seluruh mata pelajaran beserta nilai (default hanya yang SUDAH dikerjakan) dan tombol Export Excel (.xlsx) dengan kolom NIS, Nama, Kelas, Mata Pelajaran, dan Nilai.'
+    ]
+  },
   {
     version: '1.16',
     type: 'Minor',

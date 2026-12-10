@@ -19,6 +19,7 @@ import SyncSiswa from './components/SyncSiswa'
 import AppVersion from './components/AppVersion'
 import SettingKirimNilai from './components/SettingKirimNilai'
 import PublicNilaiView from './components/PublicNilaiView'
+import RekapNilaiSiswa from './components/RekapNilaiSiswa'
 
 const getTokenAuth = () => {
   const token = localStorage.getItem('token');
@@ -68,6 +69,7 @@ function App() {
           <Route path="/master-data" element={<RoleRoute allowedRoles={['ADMIN', 'TU']} allowCoAdmin><MasterData /></RoleRoute>} />
           <Route path="/exams" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><ExamManagement /></RoleRoute>} />
           <Route path="/exam-scoring" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><ExamScoring /></RoleRoute>} />
+          <Route path="/rekap-nilai-siswa" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><RekapNilaiSiswa /></RoleRoute>} />
           <Route path="/student-exams" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU', 'SISWA']} allowCoAdmin><StudentExams /></RoleRoute>} />
           <Route path="/security" element={<RoleRoute allowedRoles={['ADMIN', 'TU', 'GURU']} allowCoAdmin><SecurityToken /></RoleRoute>} />
           <Route path="/settings" element={<RoleRoute allowedRoles={['ADMIN']}><Settings /></RoleRoute>} />
