@@ -8,7 +8,7 @@ export const VERSION_HISTORY = [
     date: '10 Desember 2026',
     title: 'Sembunyikan Detail Versi Aplikasi untuk Role Siswa',
     changes: [
-      'Menyembunyikan menu Versi Aplikasi di sidebar dan membatasi akses route /app-version agar hanya dapat dibuka oleh ADMIN, TU, GURU, dan Co-Admin.'
+      'Menampilkan label Versi Aplikasi di sidebar siswa sebagai teks statis (tidak dapat diklik) dan membatasi akses route /app-version agar hanya dapat dibuka oleh ADMIN, TU, GURU, dan Co-Admin.'
     ]
   },
   {

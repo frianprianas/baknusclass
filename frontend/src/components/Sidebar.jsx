@@ -121,7 +121,10 @@ const Sidebar = ({ activePage, setActivePage }) => {
     if (id === 'sync_siswa') navigate('/sync-siswa');
     if (id === 'cek_akun') navigate('/cek-akun');
     if (id === 'kirim_nilai') navigate('/setting-kirim-nilai');
-    if (id === 'app-version') navigate('/app-version');
+    if (id === 'app-version') {
+      if (role === 'SISWA') return;
+      navigate('/app-version');
+    }
   };
 
   const toggleTheme = () => {
@@ -148,7 +151,7 @@ const Sidebar = ({ activePage, setActivePage }) => {
     { id: 'security', label: 'Token & Keamanan', icon: ShieldCheck, roles: ['ADMIN', 'TU'] },
     { id: 'kirim_nilai', label: 'Setting Kirim Nilai', icon: Send, roles: ['ADMIN', 'TU'] },
     { id: 'settings', label: 'Pengaturan', icon: Settings, roles: ['ADMIN'] },
-    { id: 'app-version', label: `Versi Aplikasi (v${APP_VERSION})`, icon: Info, roles: ['ADMIN', 'TU', 'GURU'] },
+    { id: 'app-version', label: `Versi Aplikasi (v${APP_VERSION})`, icon: Info, roles: ['ADMIN', 'TU', 'GURU', 'SISWA'] },
   ];
 
   const handleLogout = () => {
@@ -183,17 +186,22 @@ const Sidebar = ({ activePage, setActivePage }) => {
       </div>
 
       <div className="sidebar-menu">
-        {filteredMenu.map((item) => (
-          <button
-            key={item.id}
-            className={`menu-item ${activePage === item.id ? 'active' : ''}`}
-            onClick={() => handleMenuClick(item.id)}
-          >
-            <item.icon size={20} className="menu-icon" />
-            <span className="menu-label">{item.label}</span>
-            {activePage === item.id && <ChevronRight size={16} className="active-indicator" />}
-          </button>
-        ))}
+        {filteredMenu.map((item) => {
+          const isStaticVersion = item.id === 'app-version' && role === 'SISWA';
+          return (
+            <button
+              key={item.id}
+              className={`menu-item ${activePage === item.id ? 'active' : ''}`}
+              onClick={() => !isStaticVersion && handleMenuClick(item.id)}
+              disabled={isStaticVersion}
+              style={isStaticVersion ? { cursor: 'default', pointerEvents: 'none', opacity: 0.75 } : undefined}
+            >
+              <item.icon size={20} className="menu-icon" />
+              <span className="menu-label">{item.label}</span>
+              {activePage === item.id && <ChevronRight size={16} className="active-indicator" />}
+            </button>
+          );
+        })}
       </div>
 
       <div className="sidebar-footer">
